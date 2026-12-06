@@ -1,23 +1,70 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { AuraAppProvider, useAuraApp } from './context/AuraAppContext';
 import { WorkstationHeader } from './components/layout/WorkstationHeader';
 import { SidebarNavigator } from './components/layout/SidebarNavigator';
 import { FloatingBottomDock } from './components/layout/FloatingBottomDock';
 import { Button, Modal, ToastContainer } from './components/common';
+import { formatLkr } from './utils/formatters';
 import { OverviewPage } from './features/overview/OverviewPage';
-import { MonthlySpendingPage } from './features/spending/MonthlySpendingPage';
-import { BankAlertsPage } from './features/alerts/BankAlertsPage';
-import { BillsMerchantsPage } from './features/bills/BillsMerchantsPage';
-import { BillScannerPage } from './features/scanner/BillScannerPage';
-import { CashflowAnalyticsPage } from './features/analytics/CashflowAnalyticsPage';
-import { SmsAutomationPage } from './features/automation/SmsAutomationPage';
-import { WealthPortfolioPage } from './features/wealth/WealthPortfolioPage';
-import { BucketListPage } from './features/bucketlist/BucketListPage';
-import { PromotionsPage } from './features/promotions/PromotionsPage';
-import { ConfigurationPage } from './features/configuration/ConfigurationPage';
-import { SettingsPage } from './features/settings/SettingsPage';
-import { SettingsDialog } from './features/settings/SettingsDialog';
-import { CoPilotDrawer } from './features/copilot/CoPilotDrawer';
+
+// Route-level code-splitting for faster initial mobile & desktop paint
+const MonthlySpendingPage = lazy(() =>
+  import('./features/spending/MonthlySpendingPage').then((m) => ({
+    default: m.MonthlySpendingPage,
+  }))
+);
+const BankAlertsPage = lazy(() =>
+  import('./features/alerts/BankAlertsPage').then((m) => ({ default: m.BankAlertsPage }))
+);
+const BillsMerchantsPage = lazy(() =>
+  import('./features/bills/BillsMerchantsPage').then((m) => ({ default: m.BillsMerchantsPage }))
+);
+const BillScannerPage = lazy(() =>
+  import('./features/scanner/BillScannerPage').then((m) => ({ default: m.BillScannerPage }))
+);
+const CashflowAnalyticsPage = lazy(() =>
+  import('./features/analytics/CashflowAnalyticsPage').then((m) => ({
+    default: m.CashflowAnalyticsPage,
+  }))
+);
+const SmsAutomationPage = lazy(() =>
+  import('./features/automation/SmsAutomationPage').then((m) => ({ default: m.SmsAutomationPage }))
+);
+const WealthPortfolioPage = lazy(() =>
+  import('./features/wealth/WealthPortfolioPage').then((m) => ({
+    default: m.WealthPortfolioPage,
+  }))
+);
+const BucketListPage = lazy(() =>
+  import('./features/bucketlist/BucketListPage').then((m) => ({ default: m.BucketListPage }))
+);
+const PromotionsPage = lazy(() =>
+  import('./features/promotions/PromotionsPage').then((m) => ({ default: m.PromotionsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const SettingsDialog = lazy(() =>
+  import('./features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog }))
+);
+const CoPilotDrawer = lazy(() =>
+  import('./features/copilot/CoPilotDrawer').then((m) => ({ default: m.CoPilotDrawer }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="max-w-[1440px] mx-auto py-16 flex flex-col items-center justify-center gap-3">
+    <span
+      className="w-6 h-6 rounded-full border-2 border-t-transparent animate-spin"
+      style={{
+        borderColor: 'var(--accent-primary, #007AFF)',
+        borderTopColor: 'transparent',
+      }}
+    />
+    <span className="text-xs font-semibold" style={{ color: 'var(--text-tertiary)' }}>
+      Loading view…
+    </span>
+  </div>
+);
 
 const WorkstationContent: React.FC = () => {
   const {
@@ -44,27 +91,30 @@ const WorkstationContent: React.FC = () => {
 
         <main className="flex-1 overflow-y-auto custom-scroll p-4 md:p-6">
           <div key={activeRoute} className="animate-spring-in">
-            {activeRoute === 'overview' && <OverviewPage />}
-            {activeRoute === 'monthly-spending' && <MonthlySpendingPage />}
-            {activeRoute === 'bank-alerts' && <BankAlertsPage />}
-            {activeRoute === 'bills' && <BillsMerchantsPage />}
-            {activeRoute === 'scanner' && <BillScannerPage />}
-            {activeRoute === 'analytics' && <CashflowAnalyticsPage />}
-            {activeRoute === 'automation' && <SmsAutomationPage />}
-            {activeRoute === 'wealth-pillars' && <WealthPortfolioPage section="wealth-pillars" />}
-            {activeRoute === 'income-hub' && <WealthPortfolioPage section="income-hub" />}
-            {activeRoute === 'bucket-list' && <BucketListPage />}
-            {activeRoute === 'promotions' && <PromotionsPage />}
-            {activeRoute === 'configuration' && <ConfigurationPage />}
-            {activeRoute === 'settings' && <SettingsPage />}
+            <Suspense fallback={<RouteLoadingFallback />}>
+              {activeRoute === 'overview' && <OverviewPage />}
+              {activeRoute === 'monthly-spending' && <MonthlySpendingPage />}
+              {activeRoute === 'bank-alerts' && <BankAlertsPage />}
+              {activeRoute === 'bills' && <BillsMerchantsPage />}
+              {activeRoute === 'scanner' && <BillScannerPage />}
+              {activeRoute === 'analytics' && <CashflowAnalyticsPage />}
+              {activeRoute === 'automation' && <SmsAutomationPage />}
+              {activeRoute === 'wealth-pillars' && <WealthPortfolioPage section="wealth-pillars" />}
+              {activeRoute === 'income-hub' && <WealthPortfolioPage section="income-hub" />}
+              {activeRoute === 'bucket-list' && <BucketListPage />}
+              {activeRoute === 'promotions' && <PromotionsPage />}
+              {activeRoute === 'settings' && <SettingsPage />}
+            </Suspense>
           </div>
         </main>
 
         <FloatingBottomDock />
       </div>
 
-      <CoPilotDrawer />
-      <SettingsDialog />
+      <Suspense fallback={null}>
+        <CoPilotDrawer />
+        <SettingsDialog />
+      </Suspense>
 
       {/* Generic Receipt Inspector Modal */}
       <Modal
@@ -97,7 +147,7 @@ const WorkstationContent: React.FC = () => {
             <div className="flex justify-between">
               <span style={{ color: 'var(--text-secondary)' }}>Verified Total:</span>
               <strong className="mono-nums text-sm">
-                LKR {inspectedSms.amountLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {formatLkr(inspectedSms.amountLkr)}
               </strong>
             </div>
             <div className="flex justify-between">

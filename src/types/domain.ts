@@ -10,7 +10,6 @@ export type AppRouteId =
   | 'automation'
   | 'bucket-list'
   | 'promotions'
-  | 'configuration'
   | 'wealth-pillars'
   | 'income-hub'
   | 'settings';

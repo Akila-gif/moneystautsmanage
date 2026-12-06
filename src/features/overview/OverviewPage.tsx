@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Zap,
   ArrowRight,
-  X,
   Calendar,
   RefreshCw,
   ShoppingCart,
@@ -15,9 +14,12 @@ import {
   Badge,
   Button,
   Card,
+  InfoBanner,
+  PageHeader,
   ProgressBar,
 } from '../../components/common';
 import type { EnvelopeDto, MerchantCategoryKey } from '../../types/domain';
+import { formatRs } from '../../utils/formatters';
 
 const ENVELOPE_ICON: Record<Exclude<MerchantCategoryKey, 'All'>, React.ReactNode> = {
   Transport: <Car className="w-4 h-4" />,
@@ -44,100 +46,67 @@ export const OverviewPage: React.FC = () => {
   return (
     <div className="max-w-[1440px] mx-auto space-y-5 pb-28 animate-spring-in">
       {/* Page Title & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div
-            className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"
-            style={{ color: 'var(--text-tertiary)' }}
-          >
-            <span>Aura Wealth</span>
-            <span>›</span>
-            <span style={{ color: 'var(--text-secondary)' }}>Monthly Money Summary</span>
-          </div>
-          <h1
-            className="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5"
-            style={{ color: 'var(--text-primary)' }}
-          >
-            Money Overview
-          </h1>
-        </div>
+      <PageHeader
+        breadcrumb="Aura Wealth › Monthly Money Summary"
+        title="Money Overview"
+        rightActions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="border rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center gap-2 shadow-sm"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-hairline)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Calendar className="w-3.5 h-3.5 opacity-70" />
+              <span>This Month (October 2024)</span>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="border rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center gap-2 shadow-sm"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-hairline)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <Calendar className="w-3.5 h-3.5 opacity-70" />
-            <span>This Month (October 2024)</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<RefreshCw className="w-3.5 h-3.5 text-[#007AFF]" />}
+              onClick={() => void simulateIncomingSms()}
+            >
+              <span className="text-[#007AFF]">Test Bank SMS</span>
+            </Button>
           </div>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<RefreshCw className="w-3.5 h-3.5 text-[#007AFF]" />}
-            onClick={() => void simulateIncomingSms()}
-          >
-            <span className="text-[#007AFF]">Test Bank SMS</span>
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Aura Copilot Insight Banner */}
       {bannerVisible && (
-        <Card accentStripeColor="#007AFF">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pl-2">
-            <div className="flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-[#EBF5FF] text-[#007AFF] flex items-center justify-center shrink-0 mt-0.5">
-                <Zap className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#007AFF]">
-                    Smart Money Tip
-                  </span>
-                  <Badge tone="blue">Auto</Badge>
-                </div>
-                <p className="text-xs sm:text-sm font-medium mt-1 leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                  You spent 18% more on <strong>Uber &amp; PickMe Food</strong> this week. Moving{' '}
-                  <strong className="text-[#007AFF]">Rs. 15,000</strong> into your CAL Savings fund can earn{' '}
-                  <strong className="text-[#34C759]">+1.2% extra interest</strong>.
-                </p>
-                <div className="text-[11px] mt-1" style={{ color: 'var(--text-tertiary)' }}>
-                  From your Commercial Bank SMS alerts • Food &amp; Dining
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
-              <Button
-                variant="primary"
-                size="sm"
-                rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-                onClick={() =>
-                  pushToast(
-                    'Money Moved',
-                    'Moved Rs. 15,000 to your CAL Savings fund (+1.2% extra interest).'
-                  )
-                }
-              >
-                Move Money
-              </Button>
-              <button
-                type="button"
-                onClick={() => setBannerVisible(false)}
-                className="p-1.5 rounded-lg opacity-60 hover:opacity-100"
-                style={{ color: 'var(--text-secondary)' }}
-                aria-label="Dismiss Tip"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </Card>
+        <InfoBanner
+          accentStripeColor="#007AFF"
+          icon={<Zap className="w-5 h-5" />}
+          eyebrow="Smart Money Tip"
+          badge={<Badge tone="blue">Auto</Badge>}
+          description={
+            <>
+              You spent 18% more on <strong>Uber &amp; PickMe Food</strong> this week. Moving{' '}
+              <strong className="text-[#007AFF]">{formatRs(15000)}</strong> into your CAL Savings
+              fund can earn <strong className="text-[#34C759]">+1.2% extra interest</strong>.
+            </>
+          }
+          meta="From your Commercial Bank SMS alerts • Food & Dining"
+          onDismiss={() => setBannerVisible(false)}
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+              onClick={() =>
+                pushToast(
+                  'Money Moved',
+                  'Moved Rs. 15,000 to your CAL Savings fund (+1.2% extra interest).'
+                )
+              }
+            >
+              Move Money
+            </Button>
+          }
+        />
       )}
 
       {/* 12-Column Responsive Bento Grid */}

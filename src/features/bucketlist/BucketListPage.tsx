@@ -14,6 +14,7 @@ import {
   Button,
   Card,
   ChipSelector,
+  IconActionButton,
   Modal,
   PageHeader,
   ProgressBar,
@@ -313,15 +314,13 @@ export const BucketListPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => void deleteSinkingFund(goal.id)}
+                      <IconActionButton
+                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        label={`Remove ${goal.name}`}
                         title="Remove Goal"
-                        aria-label={`Remove ${goal.name}`}
-                        className="p-1.5 rounded-lg hover:bg-[#FFEBEA] text-[#8E8E93] hover:text-[#FF3B30] apple-spring shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        tone="danger"
+                        onClick={() => void deleteSinkingFund(goal.id)}
+                      />
                     </div>
 
                     {goal.note && (

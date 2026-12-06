@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   DataTable,
+  MerchantCell,
   PageHeader,
   SearchField,
   SegmentedControl,
@@ -18,6 +19,7 @@ import {
   type ColumnDef,
 } from '../../components/common';
 import type { SmsQueueItemDto } from '../../types/domain';
+import { formatLkr, formatRs } from '../../utils/formatters';
 
 type AlertFilterTab = 'pending' | 'all' | 'confirmed' | 'scanned';
 
@@ -91,22 +93,13 @@ export const BankAlertsPage: React.FC = () => {
       key: 'merchant',
       header: 'Merchant / Sender',
       render: (row) => (
-        <div className="flex items-center gap-2.5">
-          <span
-            className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[11px] shrink-0"
-            style={{ backgroundColor: row.badgeBg, color: row.badgeText }}
-          >
-            {row.initials}
-          </span>
-          <div className="min-w-0">
-            <div className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-              {row.merchant}
-            </div>
-            <div className="text-[11px] truncate" style={{ color: 'var(--text-tertiary)' }}>
-              {row.subtitle}
-            </div>
-          </div>
-        </div>
+        <MerchantCell
+          title={row.merchant}
+          subtitle={row.subtitle}
+          initials={row.initials}
+          badgeBg={row.badgeBg}
+          badgeText={row.badgeText}
+        />
       ),
     },
     {
@@ -130,7 +123,7 @@ export const BankAlertsPage: React.FC = () => {
       header: 'Amount (LKR)',
       render: (row) => (
         <span className="mono-nums font-bold" style={{ color: 'var(--text-primary)' }}>
-          LKR {row.amountLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          {formatLkr(row.amountLkr)}
         </span>
       ),
     },
@@ -217,7 +210,7 @@ export const BankAlertsPage: React.FC = () => {
         <StatCard
           label="Needs Review"
           value={String(pendingItems.length)}
-          subLabel={`Rs. ${pendingTotalLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })} pending confirmation`}
+          subLabel={`${formatRs(pendingTotalLkr, 2)} pending confirmation`}
           accentColor={pendingItems.length > 0 ? '#FF9500' : '#34C759'}
           badgeTone={pendingItems.length > 0 ? 'orange' : 'green'}
           badgeText={pendingItems.length > 0 ? 'Pending' : 'All Clear'}

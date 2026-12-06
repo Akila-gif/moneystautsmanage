@@ -23,7 +23,6 @@ const ROUTE_TITLES: Record<AppRouteId, string> = {
   automation: 'Bank Alerts & OTP',
   'bucket-list': 'Bucket List',
   promotions: 'Promotions & Deals',
-  configuration: 'Configuration',
   'wealth-pillars': 'My Investments',
   'income-hub': 'My Income',
   settings: 'Settings',

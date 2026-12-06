@@ -17,6 +17,7 @@ import {
   Button,
   Card,
   ChipSelector,
+  IconActionButton,
   Modal,
   PageHeader,
   SearchField,
@@ -439,36 +440,30 @@ export const PromotionsPage: React.FC = () => {
                         </Button>
                       )}
 
-                      <button
-                        type="button"
+                      <IconActionButton
+                        icon={<Bookmark className={`w-3.5 h-3.5 ${promo.saved ? 'fill-current' : ''}`} />}
+                        label={promo.saved ? 'Remove Bookmark' : 'Save Deal'}
+                        tone="subtle"
+                        active={promo.saved}
                         onClick={() => void toggleSavePromotion(promo.id)}
-                        title={promo.saved ? 'Remove Bookmark' : 'Save Deal'}
-                        aria-label={promo.saved ? 'Remove Bookmark' : 'Save Deal'}
-                        className={`p-1.5 rounded-lg border apple-press ${
-                          promo.saved ? 'text-[#FF9500] border-[#FF9500]/40 bg-[#FFF4E5]' : ''
-                        }`}
                         style={
-                          !promo.saved
+                          promo.saved
                             ? {
-                                backgroundColor: 'var(--bg-muted)',
-                                borderColor: 'var(--border-hairline)',
-                                color: 'var(--text-tertiary)',
+                                color: '#FF9500',
+                                borderColor: 'rgba(255, 149, 0, 0.4)',
+                                backgroundColor: '#FFF4E5',
                               }
                             : undefined
                         }
-                      >
-                        <Bookmark className={`w-3.5 h-3.5 ${promo.saved ? 'fill-current' : ''}`} />
-                      </button>
+                      />
 
-                      <button
-                        type="button"
-                        onClick={() => void deletePromotion(promo.id)}
+                      <IconActionButton
+                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        label={`Remove ${promo.title}`}
                         title="Remove Promotion"
-                        aria-label={`Remove ${promo.title}`}
-                        className="p-1.5 rounded-lg hover:bg-[#FFEBEA] text-[#8E8E93] hover:text-[#FF3B30] apple-spring"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        tone="danger"
+                        onClick={() => void deletePromotion(promo.id)}
+                      />
                     </>
                   }
                 />

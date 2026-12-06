@@ -18,6 +18,7 @@ import {
   BrandLogo,
   Button,
   Card,
+  IconActionButton,
   SegmentedControl,
   SelectInput,
   SwitchToggle,
@@ -519,15 +520,13 @@ export const MerchantFeedsSection: React.FC<MerchantFeedsSectionProps> = ({
                       ariaLabel={`Toggle ${feed.name} auto-sync`}
                     />
                     {feed.isCustom && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCustomShop(feed.id)}
+                      <IconActionButton
+                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        label={`Remove ${feed.name}`}
                         title="Remove Shop"
-                        aria-label={`Remove ${feed.name}`}
-                        className="p-1 rounded-lg hover:bg-[#FFEBEA] text-[#8E8E93] hover:text-[#FF3B30] apple-spring"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        tone="danger"
+                        onClick={() => handleRemoveCustomShop(feed.id)}
+                      />
                     )}
                   </>
                 }

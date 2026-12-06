@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   DataTable,
+  MerchantCell,
   PageHeader,
   SegmentedControl,
   StatCard,
@@ -13,6 +14,7 @@ import {
   type ColumnDef,
 } from '../../components/common';
 import type { MerchantCategoryKey, SmsQueueItemDto } from '../../types/domain';
+import { downloadCsv, formatLkr } from '../../utils/formatters';
 import { MerchantFeedsSection } from './MerchantFeedsSection';
 
 export const BillsMerchantsPage: React.FC = () => {
@@ -51,22 +53,13 @@ export const BillsMerchantsPage: React.FC = () => {
       key: 'merchant',
       header: 'Merchant & Location',
       render: (row) => (
-        <div className="flex items-center gap-2.5">
-          <span
-            className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[11px] shrink-0"
-            style={{ backgroundColor: row.badgeBg, color: row.badgeText }}
-          >
-            {row.initials}
-          </span>
-          <div>
-            <div className="font-bold" style={{ color: 'var(--text-primary)' }}>
-              {row.merchant}
-            </div>
-            <div className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-              {row.subtitle}
-            </div>
-          </div>
-        </div>
+        <MerchantCell
+          title={row.merchant}
+          subtitle={row.subtitle}
+          initials={row.initials}
+          badgeBg={row.badgeBg}
+          badgeText={row.badgeText}
+        />
       ),
     },
     {
@@ -90,7 +83,7 @@ export const BillsMerchantsPage: React.FC = () => {
       header: 'Amount',
       render: (row) => (
         <span className="mono-nums font-bold" style={{ color: 'var(--text-primary)' }}>
-          LKR {row.amountLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          {formatLkr(row.amountLkr)}
         </span>
       ),
     },
@@ -126,26 +119,18 @@ export const BillsMerchantsPage: React.FC = () => {
   ];
 
   const handleExportCsv = () => {
-    const csvRows = [
-      ['Merchant', 'Category', 'AmountLKR', 'Source', 'Timestamp', 'Status'].join(','),
-      ...filtered.map((r) =>
-        [
-          `"${r.merchant}"`,
-          `"${r.category}"`,
-          r.amountLkr.toFixed(2),
-          `"${r.source}"`,
-          `"${r.timestamp}"`,
-          r.confirmed ? 'Reconciled' : r.status,
-        ].join(',')
-      ),
-    ].join('\n');
-    const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `aura-ledger-${categoryFilter.toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      `aura-ledger-${categoryFilter.toLowerCase()}.csv`,
+      ['Merchant', 'Category', 'AmountLKR', 'Source', 'Timestamp', 'Status'],
+      filtered.map((r) => [
+        r.merchant,
+        r.category,
+        r.amountLkr.toFixed(2),
+        r.source,
+        r.timestamp,
+        r.confirmed ? 'Reconciled' : r.status,
+      ])
+    );
     pushToast('CSV Exported', `Downloaded ${filtered.length} reconciled merchant records.`);
   };
 

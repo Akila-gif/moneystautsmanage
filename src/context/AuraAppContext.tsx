@@ -295,8 +295,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
       route === 'analytics' ||
       route === 'automation' ||
       route === 'bucket-list' ||
-      route === 'promotions' ||
-      route === 'configuration'
+      route === 'promotions'
     ) {
       setWorkspace('personal');
     }

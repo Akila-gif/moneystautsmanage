@@ -19,6 +19,7 @@ import {
   Card,
   ChipSelector,
   DataTable,
+  MerchantCell,
   Modal,
   PageHeader,
   ProgressBar,
@@ -29,6 +30,8 @@ import {
   type ColumnDef,
 } from '../../components/common';
 import type { EnvelopeDto, MerchantCategoryKey, SmsQueueItemDto } from '../../types/domain';
+import { PAYMENT_METHOD_SELECT_OPTIONS } from '../../config/paymentOptions';
+import { formatRs } from '../../utils/formatters';
 import { MerchantFeedsSection } from '../bills/MerchantFeedsSection';
 
 type MonthOption = '2026-12' | '2026-11' | '2026-10';
@@ -216,22 +219,13 @@ export const MonthlySpendingPage: React.FC = () => {
       key: 'merchant',
       header: 'Shop / Payment',
       render: (row) => (
-        <div className="flex items-center gap-2.5">
-          <span
-            className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[11px] shrink-0"
-            style={{ backgroundColor: row.badgeBg, color: row.badgeText }}
-          >
-            {row.initials}
-          </span>
-          <div className="min-w-0">
-            <div className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-              {row.merchant}
-            </div>
-            <div className="text-[11px] truncate" style={{ color: 'var(--text-tertiary)' }}>
-              {row.breakdown}
-            </div>
-          </div>
-        </div>
+        <MerchantCell
+          title={row.merchant}
+          subtitle={row.breakdown}
+          initials={row.initials}
+          badgeBg={row.badgeBg}
+          badgeText={row.badgeText}
+        />
       ),
     },
     {
@@ -256,7 +250,7 @@ export const MonthlySpendingPage: React.FC = () => {
       align: 'right',
       render: (row) => (
         <span className="mono-nums font-bold" style={{ color: 'var(--text-primary)' }}>
-          Rs. {row.amountLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          {formatRs(row.amountLkr, 2)}
         </span>
       ),
     },
@@ -662,16 +656,7 @@ export const MonthlySpendingPage: React.FC = () => {
             label="Paid With"
             value={expMethod}
             onChange={setExpMethod}
-            options={[
-              { value: 'ComBank Visa •••• 4821', label: 'ComBank Visa •••• 4821' },
-              { value: 'NTB Amex •••• 1042', label: 'NTB Amex •••• 1042' },
-              { value: 'HNB Debit •••• 6619', label: 'HNB Debit •••• 6619' },
-              { value: 'Koko (3x Split)', label: 'Koko (3x Split)' },
-              { value: 'Mintpay (3x Split)', label: 'Mintpay (3x Split)' },
-              { value: 'FriMi Wallet', label: 'FriMi Wallet' },
-              { value: 'LankaQR', label: 'LankaQR' },
-              { value: 'Cash', label: 'Cash' },
-            ]}
+            options={PAYMENT_METHOD_SELECT_OPTIONS}
           />
 
           <TextInput

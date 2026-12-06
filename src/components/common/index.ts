@@ -54,3 +54,16 @@ export type { BrandLogoProps } from './BrandLogo';
 
 export { VisualCardTile } from './VisualCardTile';
 export type { VisualCardTileProps } from './VisualCardTile';
+
+export { MerchantCell } from './MerchantCell';
+export type { MerchantCellProps } from './MerchantCell';
+
+export { IconActionButton } from './IconActionButton';
+export type {
+  IconActionButtonProps,
+  IconActionTone,
+  IconActionSize,
+} from './IconActionButton';
+
+export { InfoBanner } from './InfoBanner';
+export type { InfoBannerProps } from './InfoBanner';

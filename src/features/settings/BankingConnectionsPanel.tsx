@@ -27,6 +27,7 @@ import {
   BrandLogo,
   Button,
   ChipSelector,
+  IconActionButton,
   SegmentedControl,
   SelectInput,
   SettingRow,
@@ -604,15 +605,13 @@ export const BankingConnectionsPanel: React.FC<BankingConnectionsPanelProps> = (
                       onChange={(val) => toggleBank(bank.id, val)}
                       ariaLabel={`Toggle ${bank.bankName}`}
                     />
-                    <button
-                      type="button"
-                      onClick={() => removeBank(bank.id)}
+                    <IconActionButton
+                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                      label={`Remove ${bank.bankName}`}
                       title="Remove Bank"
-                      aria-label={`Remove ${bank.bankName}`}
-                      className="p-1 rounded-lg hover:bg-[#FFEBEA] text-[#8E8E93] hover:text-[#FF3B30] apple-spring"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      tone="danger"
+                      onClick={() => removeBank(bank.id)}
+                    />
                   </>
                 }
               />
@@ -772,15 +771,13 @@ export const BankingConnectionsPanel: React.FC<BankingConnectionsPanelProps> = (
                       onChange={(val) => toggleCard(card.id, val)}
                       ariaLabel={`Toggle SMS tracking for ${card.nickname}`}
                     />
-                    <button
-                      type="button"
-                      onClick={() => removeCard(card.id)}
+                    <IconActionButton
+                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                      label={`Remove ${card.nickname}`}
                       title="Remove Card"
-                      aria-label={`Remove ${card.nickname}`}
-                      className="p-1 rounded-lg hover:bg-[#FFEBEA] text-[#8E8E93] hover:text-[#FF3B30] apple-spring"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      tone="danger"
+                      onClick={() => removeCard(card.id)}
+                    />
                   </>
                 }
               />
@@ -924,15 +921,13 @@ export const BankingConnectionsPanel: React.FC<BankingConnectionsPanelProps> = (
                       onChange={(val) => toggleGateway(gw.id, val)}
                       ariaLabel={`Toggle ${gw.name}`}
                     />
-                    <button
-                      type="button"
-                      onClick={() => removeGateway(gw.id)}
+                    <IconActionButton
+                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                      label={`Remove ${gw.name}`}
                       title="Remove Gateway"
-                      aria-label={`Remove ${gw.name}`}
-                      className="p-1 rounded-lg hover:bg-[#FFEBEA] text-[#8E8E93] hover:text-[#FF3B30] apple-spring"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      tone="danger"
+                      onClick={() => removeGateway(gw.id)}
+                    />
                   </>
                 }
               />
