@@ -1,0 +1,297 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.sf-ui {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em;
+}
+
+.mono-nums {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+:root {
+  --ease-apple-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-apple-spring: cubic-bezier(0.32, 1.24, 0.54, 1);
+  --ease-apple-decel: cubic-bezier(0.16, 1, 0.3, 1);
+  --glass-blur: 24px;
+  --accent-primary: #007AFF;
+  --accent-primary-hover: #0066D6;
+  --accent-primary-subtle: rgba(0, 122, 255, 0.12);
+}
+
+.theme-light {
+  --bg-canvas: #F5F5F7;
+  --bg-surface: #FFFFFF;
+  --bg-muted: #F9F9FB;
+  --bg-sidebar: rgba(246, 246, 248, 0.88);
+  --bg-header: rgba(251, 251, 252, 0.86);
+  --bg-segmented: #E5E5EA;
+  --text-primary: #1C1C1E;
+  --text-secondary: #636366;
+  --text-tertiary: #8E8E93;
+  --border-hairline: #E5E5EA;
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.035), 0 1px 2px rgba(0, 0, 0, 0.02);
+  --shadow-card-hover: 0 10px 28px rgba(0, 0, 0, 0.075), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --accent-blue: #007AFF;
+  --accent-green: #34C759;
+  --accent-indigo: #5856D6;
+  --accent-orange: #FF9500;
+  --accent-red: #FF3B30;
+  --accent-purple: #AF52DE;
+}
+
+.theme-dark {
+  --bg-canvas: #000000;
+  --bg-surface: #1C1C1E;
+  --bg-muted: #2C2C2E;
+  --bg-sidebar: rgba(22, 22, 24, 0.88);
+  --bg-header: rgba(28, 28, 30, 0.86);
+  --bg-segmented: #2C2C2E;
+  --text-primary: #F5F5F7;
+  --text-secondary: #AEAEB2;
+  --text-tertiary: #8E8E93;
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --shadow-card-hover: 0 12px 30px rgba(0, 0, 0, 0.55);
+  --accent-blue: #0A84FF;
+  --accent-green: #30D158;
+  --accent-indigo: #5E5CE6;
+  --accent-orange: #FF9F0A;
+  --accent-red: #FF453A;
+  --accent-purple: #BF5AF2;
+}
+
+.frosted-glass {
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(185%);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(185%);
+  transition: backdrop-filter 220ms ease, -webkit-backdrop-filter 220ms ease;
+}
+
+/* Native Apple macOS Slider */
+.apple-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+.apple-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent-primary, #007AFF);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition: transform 180ms var(--ease-apple-spring), box-shadow 180ms ease;
+}
+
+.apple-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.apple-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent-primary, #007AFF);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition: transform 180ms var(--ease-apple-spring);
+}
+
+/* GPU-composited Apple fluid transitions (no layout thrash) */
+.apple-spring {
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow, width;
+  transition-duration: 360ms;
+  transition-timing-function: var(--ease-apple-fluid);
+  will-change: transform, opacity;
+}
+
+.apple-spring-snappy {
+  transition-property: transform, opacity, background-color, box-shadow;
+  transition-duration: 340ms;
+  transition-timing-function: var(--ease-apple-spring);
+  will-change: transform;
+}
+
+.apple-card-hover {
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 360ms var(--ease-apple-fluid),
+    box-shadow 360ms var(--ease-apple-fluid),
+    border-color 240ms ease;
+}
+
+.apple-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.apple-press {
+  transition: transform 220ms var(--ease-apple-spring), opacity 180ms ease;
+}
+
+.apple-press:active {
+  transform: scale(0.965);
+}
+
+/* Smooth Apple accordion reveal (grid row height interpolation) */
+.apple-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 340ms var(--ease-apple-fluid),
+    opacity 260ms var(--ease-apple-decel);
+}
+
+.apple-accordion[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.apple-accordion-inner {
+  overflow: hidden;
+}
+
+/* Route & View entrance */
+@keyframes appleRouteEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-spring-in {
+  animation: appleRouteEnter 420ms var(--ease-apple-fluid) both;
+}
+
+/* Sheet / Modal spring entrance */
+@keyframes appleSheetEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.955);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-sheet-in {
+  animation: appleSheetEnter 380ms var(--ease-apple-spring) both;
+}
+
+/* Slide-over Drawer springs */
+@keyframes appleDrawerRight {
+  from {
+    opacity: 0.4;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes appleDrawerLeft {
+  from {
+    opacity: 0.4;
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-drawer-right {
+  animation: appleDrawerRight 400ms var(--ease-apple-fluid) both;
+}
+
+.animate-drawer-left {
+  animation: appleDrawerLeft 400ms var(--ease-apple-fluid) both;
+}
+
+@keyframes appleBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-backdrop {
+  animation: appleBackdropFade 260ms ease-out both;
+}
+
+/* Floating Scanner Orb Ambient Breathe */
+@keyframes appleOrbHalo {
+  0%, 100% {
+    box-shadow: 0 8px 22px rgba(0, 122, 255, 0.36), 0 0 0 0 rgba(0, 122, 255, 0.22);
+  }
+  50% {
+    box-shadow: 0 10px 26px rgba(0, 122, 255, 0.46), 0 0 0 6px rgba(0, 122, 255, 0);
+  }
+}
+
+.apple-orb-glow {
+  animation: appleOrbHalo 3.2s ease-in-out infinite;
+}
+
+/* Progress gauge silky fill */
+.apple-progress-fill {
+  transition: width 650ms var(--ease-apple-decel);
+  will-change: width;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(142, 142, 147, 0.35);
+  border-radius: 9999px;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-pb {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

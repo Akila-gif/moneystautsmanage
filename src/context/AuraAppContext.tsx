@@ -1,0 +1,606 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { ENV } from '../config/env';
+import { getAccentToken } from '../config/themeTokens';
+import { financeApi } from '../services/api/financeApi';
+import { httpClient } from '../services/api/httpClient';
+import {
+  SEED_ASSET_PILLARS,
+  SEED_CARD_ALERT,
+  SEED_COPILOT_MESSAGES,
+  SEED_DASHBOARD,
+  SEED_ENVELOPES,
+  SEED_INCOME_STREAMS,
+  SEED_OTP,
+  SEED_PROMOTIONS,
+  SEED_SINKING_FUNDS,
+  SEED_SMS_QUEUE,
+  SEED_SURPLUS_RULES,
+  SEED_USER_SETTINGS,
+} from '../services/api/mockSeedData';
+import type {
+  AccentColorId,
+  AppearanceMode,
+  AppRouteId,
+  AssetPillarDto,
+  CardAlertDto,
+  CoPilotMessageDto,
+  DashboardSummaryDto,
+  EnvelopeDto,
+  IncomeStreamDto,
+  MerchantCategoryKey,
+  OtpCaptureDto,
+  PromotionDto,
+  ScannedBillPayloadDto,
+  SinkingFundDto,
+  SmsQueueItemDto,
+  SurplusRuleDto,
+  ThemeAppearance,
+  UserSettingsDto,
+  WorkspaceMode,
+} from '../types/domain';
+import type { ToastItem } from '../components/common';
+
+interface AppearancePreview {
+  appearanceMode: AppearanceMode;
+  glassBlurPx: number;
+  accentColor: AccentColorId;
+}
+
+interface AuraAppContextValue {
+  theme: ThemeAppearance;
+  toggleTheme: () => void;
+  setAppearancePreview: (preview: AppearancePreview | null) => void;
+  workspace: WorkspaceMode;
+  switchWorkspace: (mode: WorkspaceMode) => void;
+  activeRoute: AppRouteId;
+  canGoBack: boolean;
+  navigate: (route: AppRouteId, category?: MerchantCategoryKey) => void;
+  goBack: () => void;
+  categoryFilter: MerchantCategoryKey;
+  setCategoryFilter: (cat: MerchantCategoryKey) => void;
+  sidebarDesktopOpen: boolean;
+  setSidebarDesktopOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  sidebarMobileOpen: boolean;
+  setSidebarMobileOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  coPilotOpen: boolean;
+  setCoPilotOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  settingsDialogOpen: boolean;
+  setSettingsDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  userSettings: UserSettingsDto;
+  saveUserSettings: (next: UserSettingsDto) => Promise<void>;
+  resetUserSettings: () => Promise<void>;
+  apiBaseUrl: string;
+  updateApiBaseUrl: (url: string) => void;
+  apiSourceMode: 'rest-api' | 'local-fallback';
+  dashboard: DashboardSummaryDto;
+  envelopes: EnvelopeDto[];
+  smsQueue: SmsQueueItemDto[];
+  assetPillars: AssetPillarDto[];
+  incomeStreams: IncomeStreamDto[];
+  sinkingFunds: SinkingFundDto[];
+  promotions: PromotionDto[];
+  surplusRules: SurplusRuleDto[];
+  latestOtp: OtpCaptureDto;
+  latestCardAlert: CardAlertDto;
+  coPilotMessages: CoPilotMessageDto[];
+  inspectedSms: SmsQueueItemDto | null;
+  setInspectedSms: (item: SmsQueueItemDto | null) => void;
+  toasts: ToastItem[];
+  pushToast: (title: string, message: string, tone?: ToastItem['tone']) => void;
+  dismissToast: (id: string) => void;
+  confirmSmsItem: (id: string) => Promise<void>;
+  simulateIncomingSms: () => Promise<void>;
+  commitScannedBill: (payload: ScannedBillPayloadDto) => Promise<void>;
+  updateEnvelopeCap: (id: string, capLkr: number) => Promise<void>;
+  logQuickExpense: (payload: {
+    merchant: string;
+    categoryKey: Exclude<MerchantCategoryKey, 'All'>;
+    amountLkr: number;
+    paymentMethod: string;
+    note?: string;
+  }) => Promise<void>;
+  addAssetPillar: (pillar: Omit<AssetPillarDto, 'id'>) => Promise<void>;
+  addIncomeStream: (income: Omit<IncomeStreamDto, 'id'>) => Promise<void>;
+  addSinkingFund: (fund: Omit<SinkingFundDto, 'id'>) => Promise<void>;
+  topUpSinkingFund: (id: string, addLkr: number) => Promise<void>;
+  deleteSinkingFund: (id: string) => Promise<void>;
+  addPromotion: (promo: Omit<PromotionDto, 'id'>) => Promise<void>;
+  toggleSavePromotion: (id: string) => Promise<void>;
+  deletePromotion: (id: string) => Promise<void>;
+  syncScrapedPromotions: () => Promise<void>;
+  toggleSurplusRule: (id: string) => Promise<void>;
+  sendCoPilotMessage: (text: string) => Promise<void>;
+  refreshAllFromRest: () => Promise<void>;
+}
+
+const AuraAppContext = createContext<AuraAppContextValue | null>(null);
+
+export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
+  const [appearancePreview, setAppearancePreview] = useState<AppearancePreview | null>(null);
+  const [workspace, setWorkspace] = useState<WorkspaceMode>('personal');
+  const [activeRoute, setActiveRoute] = useState<AppRouteId>('overview');
+  const [routeHistory, setRouteHistory] = useState<AppRouteId[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState<MerchantCategoryKey>('All');
+  const [sidebarDesktopOpen, setSidebarDesktopOpen] = useState(true);
+  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
+  const [coPilotOpen, setCoPilotOpen] = useState(false);
+  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
+  const [userSettings, setUserSettings] = useState<UserSettingsDto>(SEED_USER_SETTINGS);
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>(ENV.apiBaseUrl);
+  const [apiSourceMode, setApiSourceMode] = useState<'rest-api' | 'local-fallback'>('local-fallback');
+
+  const [dashboard, setDashboard] = useState<DashboardSummaryDto>(SEED_DASHBOARD);
+  const [envelopes, setEnvelopes] = useState<EnvelopeDto[]>(SEED_ENVELOPES);
+  const [smsQueue, setSmsQueue] = useState<SmsQueueItemDto[]>(SEED_SMS_QUEUE);
+  const [assetPillars, setAssetPillars] = useState<AssetPillarDto[]>(SEED_ASSET_PILLARS);
+  const [incomeStreams, setIncomeStreams] = useState<IncomeStreamDto[]>(SEED_INCOME_STREAMS);
+  const [sinkingFunds, setSinkingFunds] = useState<SinkingFundDto[]>(SEED_SINKING_FUNDS);
+  const [promotions, setPromotions] = useState<PromotionDto[]>(SEED_PROMOTIONS);
+  const [surplusRules, setSurplusRules] = useState<SurplusRuleDto[]>(SEED_SURPLUS_RULES);
+  const [latestOtp] = useState<OtpCaptureDto>(SEED_OTP);
+  const [latestCardAlert] = useState<CardAlertDto>(SEED_CARD_ALERT);
+  const [coPilotMessages, setCoPilotMessages] = useState<CoPilotMessageDto[]>(SEED_COPILOT_MESSAGES);
+  const [inspectedSms, setInspectedSms] = useState<SmsQueueItemDto | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (title: string, message: string, tone: ToastItem['tone'] = 'success') => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [{ id, title, message, tone }, ...prev.slice(0, 3)]);
+      setTimeout(() => dismissToast(id), 3500);
+    },
+    [dismissToast]
+  );
+
+  const refreshAllFromRest = useCallback(async () => {
+    const [d, env, sms, pil, inc, sf, prom, sr, prefs] = await Promise.all([
+      financeApi.getDashboardSummary(),
+      financeApi.getEnvelopes(),
+      financeApi.getSmsQueue(),
+      financeApi.getAssetPillars(),
+      financeApi.getIncomeStreams(),
+      financeApi.getSinkingFunds(),
+      financeApi.getPromotions(),
+      financeApi.getSurplusRules(),
+      financeApi.getUserSettings(),
+    ]);
+    setDashboard(d.data);
+    setEnvelopes(env.data);
+    setSmsQueue(sms.data);
+    setAssetPillars(pil.data);
+    setIncomeStreams(inc.data);
+    setSinkingFunds(sf.data);
+    setPromotions(prom.data);
+    setSurplusRules(sr.data);
+    setUserSettings(prefs.data);
+    setApiSourceMode(d.meta.source);
+  }, []);
+
+  useEffect(() => {
+    void refreshAllFromRest();
+  }, [refreshAllFromRest]);
+
+  // macOS standard Preferences shortcut: Cmd+, / Ctrl+,
+  useEffect(() => {
+    const handleShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault();
+        setSettingsDialogOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
+
+  // Listen to real OS Light/Dark mode for "Auto Sensor Match"
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const activeAppearanceMode = appearancePreview?.appearanceMode ?? userSettings.appearanceMode;
+  const activeGlassBlurPx = appearancePreview?.glassBlurPx ?? userSettings.glassBlurPx;
+  const activeAccentColor = appearancePreview?.accentColor ?? userSettings.accentColor;
+
+  const theme: ThemeAppearance =
+    activeAppearanceMode === 'auto'
+      ? systemPrefersDark
+        ? 'dark'
+        : 'light'
+      : activeAppearanceMode;
+
+  // Apply live CSS variables and theme class onto <html> so portaled Modals & Drawers inherit theme tokens
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.classList.remove('theme-light', 'theme-dark');
+    root.classList.add(theme === 'light' ? 'theme-light' : 'theme-dark', 'sf-ui');
+    const accent = getAccentToken(activeAccentColor);
+    root.style.setProperty('--glass-blur', `${activeGlassBlurPx}px`);
+    root.style.setProperty('--accent-primary', accent.hex);
+    root.style.setProperty('--accent-primary-hover', accent.hoverHex);
+    root.style.setProperty('--accent-primary-subtle', accent.subtleRgba);
+    root.style.setProperty('--accent-blue', accent.hex);
+  }, [theme, activeGlassBlurPx, activeAccentColor]);
+
+  // Clear live preview when Settings Dialog closes without saving
+  useEffect(() => {
+    if (!settingsDialogOpen) {
+      setAppearancePreview(null);
+    }
+  }, [settingsDialogOpen]);
+
+  const saveUserSettings = async (next: UserSettingsDto) => {
+    const res = await financeApi.updateUserSettings(next);
+    setUserSettings(res.data);
+    setAppearancePreview(null);
+    pushToast('Settings Saved', 'Your preferences have been updated safely.');
+  };
+
+  const resetUserSettings = async () => {
+    const res = await financeApi.resetUserSettings();
+    setUserSettings(res.data);
+    setAppearancePreview(null);
+    pushToast('Defaults Restored', 'All settings have been reset to default values.', 'info');
+  };
+
+  const updateApiBaseUrl = (url: string) => {
+    setApiBaseUrl(url);
+    httpClient.setBaseUrl(url);
+    pushToast('Server Address Saved', `Now connected to ${url}`, 'info');
+    void refreshAllFromRest();
+  };
+
+  const toggleTheme = () => {
+    const nextMode: AppearanceMode = theme === 'light' ? 'dark' : 'light';
+    const updated: UserSettingsDto = { ...userSettings, appearanceMode: nextMode };
+    setUserSettings(updated);
+    setAppearancePreview((prev) => (prev ? { ...prev, appearanceMode: nextMode } : null));
+    void financeApi.updateUserSettings(updated);
+  };
+
+  const switchWorkspace = (mode: WorkspaceMode) => {
+    setWorkspace(mode);
+    const nextRoute: AppRouteId = mode === 'personal' ? 'overview' : 'wealth-pillars';
+    if (nextRoute !== activeRoute) {
+      setRouteHistory((prev) => [...prev.slice(-9), activeRoute]);
+    }
+    setActiveRoute(nextRoute);
+    pushToast(
+      'View Switched',
+      mode === 'personal' ? 'Now viewing Personal Money.' : 'Now viewing Investments & Goals.'
+    );
+  };
+
+  const applyWorkspaceForRoute = (route: AppRouteId) => {
+    if (route === 'wealth-pillars' || route === 'income-hub') {
+      setWorkspace('wealth');
+    } else if (
+      route === 'overview' ||
+      route === 'monthly-spending' ||
+      route === 'bank-alerts' ||
+      route === 'bills' ||
+      route === 'analytics' ||
+      route === 'automation' ||
+      route === 'bucket-list' ||
+      route === 'promotions' ||
+      route === 'configuration'
+    ) {
+      setWorkspace('personal');
+    }
+  };
+
+  const navigate = (route: AppRouteId, category?: MerchantCategoryKey) => {
+    if (route === 'settings') {
+      setSettingsDialogOpen(true);
+      setSidebarMobileOpen(false);
+      return;
+    }
+    applyWorkspaceForRoute(route);
+    if (category) setCategoryFilter(category);
+    if (route !== activeRoute) {
+      setRouteHistory((prev) => [...prev.slice(-9), activeRoute]);
+    }
+    setActiveRoute(route);
+    setSidebarMobileOpen(false);
+  };
+
+  const canGoBack = activeRoute !== 'overview' || routeHistory.length > 0;
+
+  const goBack = () => {
+    if (routeHistory.length > 0) {
+      const prevRoute = routeHistory[routeHistory.length - 1];
+      setRouteHistory((prev) => prev.slice(0, -1));
+      applyWorkspaceForRoute(prevRoute);
+      setActiveRoute(prevRoute);
+    } else {
+      setWorkspace('personal');
+      setActiveRoute('overview');
+    }
+    setSidebarMobileOpen(false);
+  };
+
+  const confirmSmsItem = async (id: string) => {
+    const res = await financeApi.confirmSmsItem(id);
+    setSmsQueue((prev) => prev.map((it) => (it.id === id ? res.data : it)));
+    pushToast('Payment Confirmed', `${res.data.merchant} has been saved.`);
+  };
+
+  const simulateIncomingSms = async () => {
+    const item: SmsQueueItemDto = {
+      id: `sms-${Date.now()}`,
+      initials: 'PM',
+      badgeBg: '#E1F5FE',
+      badgeText: '#0288D1',
+      merchant: 'PickMe Sri Lanka',
+      subtitle: 'Ride • Bank SMS',
+      category: 'Transport',
+      categoryKey: 'Transport',
+      amountLkr: 650.0,
+      currency: 'LKR',
+      source: 'ComBank SMS (Just now)',
+      status: 'Auto-Added',
+      statusTone: 'green',
+      timestamp: 'Just now',
+      breakdown: 'Colombo 03 to Bambalapitiya • Added from ComBank SMS',
+      confirmed: false,
+    };
+    const res = await financeApi.addSmsQueueItem(item);
+    setSmsQueue((prev) => [res.data, ...prev]);
+    pushToast('New Bank SMS Added', 'ComBank: "Paid LKR 650.00 at PickMe Sri Lanka"');
+  };
+
+  const commitScannedBill = async (payload: ScannedBillPayloadDto) => {
+    const res = await financeApi.commitScannedBill(payload);
+    setSmsQueue((prev) => [res.data, ...prev]);
+    setActiveRoute('overview');
+    pushToast(
+      'Bill Saved',
+      `${payload.merchant} — LKR ${payload.totalLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+    );
+  };
+
+  const updateEnvelopeCap = async (id: string, capLkr: number) => {
+    const cleanCap = Math.max(1000, Math.round(capLkr));
+    const res = await financeApi.updateEnvelope(id, { capLkr: cleanCap });
+    setEnvelopes((prev) => prev.map((e) => (e.id === id ? res.data : e)));
+    pushToast('Budget Updated', `${res.data.title} monthly limit set to Rs. ${cleanCap.toLocaleString()}.`);
+  };
+
+  const logQuickExpense = async (payload: {
+    merchant: string;
+    categoryKey: Exclude<MerchantCategoryKey, 'All'>;
+    amountLkr: number;
+    paymentMethod: string;
+    note?: string;
+  }) => {
+    const categoryNames: Record<Exclude<MerchantCategoryKey, 'All'>, string> = {
+      Groceries: 'Home & Groceries',
+      Transport: 'Transport',
+      Food: 'Food & Cafes',
+      Utilities: 'Utilities & Bills',
+    };
+    const item: SmsQueueItemDto = {
+      id: `exp-${Date.now()}`,
+      initials: payload.merchant
+        .trim()
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase() || 'EX',
+      badgeBg: '#EBF5FF',
+      badgeText: '#007AFF',
+      merchant: payload.merchant.trim(),
+      subtitle: `${payload.paymentMethod} • Manual Entry`,
+      category: categoryNames[payload.categoryKey],
+      categoryKey: payload.categoryKey,
+      amountLkr: payload.amountLkr,
+      currency: 'LKR',
+      source: payload.paymentMethod,
+      status: 'Confirmed',
+      statusTone: 'green',
+      timestamp: 'Just now',
+      breakdown: payload.note?.trim() || `${payload.merchant.trim()} paid via ${payload.paymentMethod}`,
+      confirmed: true,
+    };
+
+    const res = await financeApi.addSmsQueueItem(item);
+    setSmsQueue((prev) => [res.data, ...prev]);
+
+    // Update matching category envelope & dashboard monthly total live
+    const matchedEnv = envelopes.find((e) => e.categoryKey === payload.categoryKey);
+    if (matchedEnv) {
+      const updatedEnv = await financeApi.updateEnvelope(matchedEnv.id, {
+        spentLkr: matchedEnv.spentLkr + payload.amountLkr,
+      });
+      setEnvelopes((prev) => prev.map((e) => (e.id === matchedEnv.id ? updatedEnv.data : e)));
+    }
+    setDashboard((prev) => ({
+      ...prev,
+      monthlyOutflowLkr: prev.monthlyOutflowLkr + payload.amountLkr,
+    }));
+
+    pushToast(
+      'Expense Added',
+      `${payload.merchant} — LKR ${payload.amountLkr.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+    );
+  };
+
+  const addAssetPillar = async (pillar: Omit<AssetPillarDto, 'id'>) => {
+    const res = await financeApi.createAssetPillar(pillar);
+    setAssetPillars((prev) => [...prev, res.data]);
+    pushToast('Investment Added', `${res.data.name} has been saved.`);
+  };
+
+  const addIncomeStream = async (income: Omit<IncomeStreamDto, 'id'>) => {
+    const res = await financeApi.createIncomeStream(income);
+    setIncomeStreams((prev) => [...prev, res.data]);
+    pushToast('Income Added', `${res.data.source} added to My Income.`);
+  };
+
+  const addSinkingFund = async (fund: Omit<SinkingFundDto, 'id'>) => {
+    const res = await financeApi.createSinkingFund(fund);
+    setSinkingFunds((prev) => [res.data, ...prev]);
+    pushToast('Bucket Goal Added', `${res.data.name} added to your Bucket List.`);
+  };
+
+  const topUpSinkingFund = async (id: string, addLkr: number) => {
+    const res = await financeApi.topUpSinkingFund(id, addLkr);
+    setSinkingFunds((prev) => prev.map((f) => (f.id === id ? res.data : f)));
+    const done = res.data.savedLkr >= res.data.targetLkr;
+    pushToast(
+      done ? 'Goal Reached!' : 'Savings Added',
+      done
+        ? `${res.data.name} is now 100% funded!`
+        : `Added Rs. ${addLkr.toLocaleString()} to ${res.data.name}.`
+    );
+  };
+
+  const deleteSinkingFund = async (id: string) => {
+    await financeApi.deleteSinkingFund(id);
+    setSinkingFunds((prev) => prev.filter((f) => f.id !== id));
+    pushToast('Goal Removed', 'Removed goal from your Bucket List.', 'info');
+  };
+
+  const addPromotion = async (promo: Omit<PromotionDto, 'id'>) => {
+    const res = await financeApi.createPromotion(promo);
+    setPromotions((prev) => [res.data, ...prev]);
+    pushToast('Promotion Added', `${res.data.merchantName} — ${res.data.discountBadge} saved.`);
+  };
+
+  const toggleSavePromotion = async (id: string) => {
+    const res = await financeApi.toggleSavePromotion(id);
+    setPromotions((prev) => prev.map((p) => (p.id === id ? res.data : p)));
+    pushToast(
+      res.data.saved ? 'Deal Saved' : 'Removed from Saved',
+      res.data.title,
+      'info'
+    );
+  };
+
+  const deletePromotion = async (id: string) => {
+    await financeApi.deletePromotion(id);
+    setPromotions((prev) => prev.filter((p) => p.id !== id));
+    pushToast('Promotion Removed', 'Deleted promotion from your list.', 'info');
+  };
+
+  const syncScrapedPromotions = async () => {
+    const prevCount = promotions.length;
+    const res = await financeApi.syncScrapedPromotions();
+    setPromotions(res.data);
+    const added = Math.max(0, res.data.length - prevCount);
+    pushToast(
+      'Promotions Synced',
+      added > 0
+        ? `Found ${added} new bank, card & Koko deals via deal scraper!`
+        : 'All bank, card & Koko scraped deals are already up to date.',
+      added > 0 ? 'success' : 'info'
+    );
+  };
+
+  const toggleSurplusRule = async (id: string) => {
+    const res = await financeApi.toggleSurplusRule(id);
+    setSurplusRules((prev) => prev.map((r) => (r.id === id ? res.data : r)));
+    pushToast('Rule Updated', `${res.data.name} is now ${res.data.active ? 'On' : 'Paused'}.`);
+  };
+
+  const sendCoPilotMessage = async (text: string) => {
+    const userMsg: CoPilotMessageDto = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text,
+      timestamp: 'Just now',
+    };
+    setCoPilotMessages((prev) => [...prev, userMsg]);
+    const res = await financeApi.sendCoPilotPrompt(text);
+    setCoPilotMessages((prev) => [...prev, res.data]);
+  };
+
+  return (
+    <AuraAppContext.Provider
+      value={{
+        theme,
+        toggleTheme,
+        setAppearancePreview,
+        workspace,
+        switchWorkspace,
+        activeRoute,
+        canGoBack,
+        navigate,
+        goBack,
+        categoryFilter,
+        setCategoryFilter,
+        sidebarDesktopOpen,
+        setSidebarDesktopOpen,
+        sidebarMobileOpen,
+        setSidebarMobileOpen,
+        coPilotOpen,
+        setCoPilotOpen,
+        settingsDialogOpen,
+        setSettingsDialogOpen,
+        userSettings,
+        saveUserSettings,
+        resetUserSettings,
+        apiBaseUrl,
+        updateApiBaseUrl,
+        apiSourceMode,
+        dashboard,
+        envelopes,
+        smsQueue,
+        assetPillars,
+        incomeStreams,
+        sinkingFunds,
+        promotions,
+        surplusRules,
+        latestOtp,
+        latestCardAlert,
+        coPilotMessages,
+        inspectedSms,
+        setInspectedSms,
+        toasts,
+        pushToast,
+        dismissToast,
+        confirmSmsItem,
+        simulateIncomingSms,
+        commitScannedBill,
+        updateEnvelopeCap,
+        logQuickExpense,
+        addAssetPillar,
+        addIncomeStream,
+        addSinkingFund,
+        topUpSinkingFund,
+        deleteSinkingFund,
+        addPromotion,
+        toggleSavePromotion,
+        deletePromotion,
+        syncScrapedPromotions,
+        toggleSurplusRule,
+        sendCoPilotMessage,
+        refreshAllFromRest,
+      }}
+    >
+      {children}
+    </AuraAppContext.Provider>
+  );
+};
+
+export function useAuraApp(): AuraAppContextValue {
+  const ctx = useContext(AuraAppContext);
+  if (!ctx) {
+    throw new Error('useAuraApp must be used inside AuraAppProvider');
+  }
+  return ctx;
+}

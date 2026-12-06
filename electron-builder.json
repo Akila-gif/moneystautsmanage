@@ -1,0 +1,22 @@
+{
+  "appId": "com.finflow.enterprise",
+  "productName": "FinFlow",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*"
+  ],
+  "win": {
+    "target": ["msix", "nsis"]
+  },
+  "msix": {
+    "applicationId": "FinFlow.EnterpriseFinance",
+    "displayName": "FinFlow Finance & Entity Manager"
+  },
+  "mac": {
+    "category": "public.app-category.finance",
+    "target": ["mas", "dmg"]
+  }
+}

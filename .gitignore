@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Production builds
+dist/
+build/
+release/
+
+# Local environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Mobile native build outputs
+android/
+ios/
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+npm-debug.log*
