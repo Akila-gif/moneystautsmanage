@@ -20,7 +20,12 @@ import {
 } from '../../components/common';
 import { getInitials } from '../../utils/formatters';
 import { SETTINGS_GROUPS, SETTINGS_NAV_ITEMS } from './settingsConfig';
-import { ProfileKycCard, ProfileSettingsPanel } from './ProfileSettingsPanel';
+import {
+  ProfileKycCard,
+  ProfileSettingsPanel,
+  ProfileSubscriptionCard,
+} from './ProfileSettingsPanel';
+import { SubscriptionSettingsPanel } from './SubscriptionSettingsPanel';
 import { AppearanceSettingsPanel } from './AppearanceSettingsPanel';
 import {
   BackupServerSettingsPanel,
@@ -61,6 +66,8 @@ export const SettingsStudioContent: React.FC<SettingsStudioContentProps> = ({
     updateApiBaseUrl,
     apiSourceMode,
     refreshAllFromRest,
+    subscriptionEntitlements,
+    subscriptionLiveConnected,
     pushToast,
   } = useAuraApp();
 
@@ -103,6 +110,11 @@ export const SettingsStudioContent: React.FC<SettingsStudioContentProps> = ({
     reader.readAsDataURL(file);
     e.target.value = '';
   };
+
+  // Sync active tab when dialog opens to a specific tab (e.g. Plan & Billing from header badge)
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Sync draft when persisted settings change (e.g. after Reset Defaults or REST refresh)
   useEffect(() => {
@@ -355,12 +367,28 @@ export const SettingsStudioContent: React.FC<SettingsStudioContentProps> = ({
                 >
                   {draft.email}
                 </div>
-                <div className="flex items-center gap-1.5 mt-1.5">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-[#EFEBFF] text-[#5856D6]">
-                    {draft.planBadge}
+                <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                      subscriptionEntitlements?.inGracePeriod
+                        ? 'bg-[#FFF4E5] text-[#D97706]'
+                        : subscriptionEntitlements?.inTrial
+                        ? 'bg-[#EBF5FF] text-[#007AFF]'
+                        : subscriptionEntitlements?.status === 'ACTIVE'
+                        ? 'bg-[#EAF9EE] text-[#28A745]'
+                        : 'bg-[#EFEBFF] text-[#5856D6]'
+                    }`}
+                  >
+                    {subscriptionEntitlements
+                      ? subscriptionEntitlements.inGracePeriod
+                        ? `GRACE (${subscriptionEntitlements.daysLeftInGrace}d)`
+                        : subscriptionEntitlements.inTrial
+                        ? `TRIAL (${subscriptionEntitlements.daysLeftInTrial}d)`
+                        : subscriptionEntitlements.planName.replace(' (Offline Fallback)', '')
+                      : draft.planBadge}
                   </span>
                   <span className="text-[10px] font-medium" style={{ color: 'var(--text-tertiary)' }}>
-                    {draft.syncStatusLabel}
+                    {subscriptionLiveConnected ? 'Billing Live' : draft.syncStatusLabel}
                   </span>
                 </div>
               </div>
@@ -403,7 +431,21 @@ export const SettingsStudioContent: React.FC<SettingsStudioContentProps> = ({
                     {items.map((item) => {
                       const Icon = item.icon;
                       const isActive = activeTab === item.id;
-                      const indicator = item.getIndicator?.(draft);
+                      const indicator =
+                        item.id === 'subscription' && subscriptionEntitlements
+                          ? {
+                              kind: 'pill' as const,
+                              text: subscriptionEntitlements.inGracePeriod
+                                ? `GRACE ${subscriptionEntitlements.daysLeftInGrace}d`
+                                : subscriptionEntitlements.inTrial
+                                ? `TRIAL ${subscriptionEntitlements.daysLeftInTrial}d`
+                                : subscriptionEntitlements.status,
+                              tone:
+                                subscriptionEntitlements.status === 'ACTIVE'
+                                  ? ('green' as const)
+                                  : ('blue' as const),
+                            }
+                          : item.getIndicator?.(draft);
 
                       return (
                         <button
@@ -618,6 +660,9 @@ export const SettingsStudioContent: React.FC<SettingsStudioContentProps> = ({
               <ProfileSettingsPanel draft={draft} updateDraft={updateDraft} />
             )}
 
+            {/* TAB 1B: SUBSCRIPTION, TRIAL & GRACE BILLING */}
+            {activeTab === 'subscription' && <SubscriptionSettingsPanel />}
+
             {/* TAB 2: LOOK & THEME (Fully Live Interactive Appearance & Glass Engine) */}
             {activeTab === 'appearance' && (
               <AppearanceSettingsPanel draft={draft} updateDraft={updateDraft} />
@@ -674,8 +719,17 @@ export const SettingsStudioContent: React.FC<SettingsStudioContentProps> = ({
             )}
           </Card>
 
-          {/* Secondary Profile Card: Identity Check (KYC Tier 3) */}
-          {activeTab === 'profile' && <ProfileKycCard draft={draft} />}
+          {/* Secondary Profile Cards: Live User Subscription + Identity Check (KYC Tier 3) */}
+          {activeTab === 'profile' && (
+            <>
+              <ProfileSubscriptionCard
+                entitlements={subscriptionEntitlements}
+                liveConnected={subscriptionLiveConnected}
+                onManagePlan={() => handleSelectTab('subscription')}
+              />
+              <ProfileKycCard draft={draft} />
+            </>
+          )}
 
           {/* Bottom Action Bar (Save & Undo) */}
           <Card

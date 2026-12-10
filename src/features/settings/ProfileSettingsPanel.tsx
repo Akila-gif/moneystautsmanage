@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import {
   Briefcase,
+  Crown,
   IdCard,
   KeyRound,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
-import type { UserSettingsDto } from '../../types/domain';
-import { Button, Card, SelectInput } from '../../components/common';
+import type { SubscriptionEntitlementsDto, UserSettingsDto } from '../../types/domain';
+import { Badge, Button, Card, SelectInput } from '../../components/common';
 
 const CURRENCY_LABELS: Record<
   UserSettingsDto['baseCurrencyCode'],
@@ -250,6 +251,154 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
         )}
       </div>
     </div>
+  );
+};
+
+export const ProfileSubscriptionCard: React.FC<{
+  entitlements: SubscriptionEntitlementsDto | null;
+  liveConnected: boolean;
+  onManagePlan: () => void;
+}> = ({ entitlements, liveConnected, onManagePlan }) => {
+  const status = entitlements?.status ?? 'FREE';
+  const planName =
+    entitlements?.planName?.replace(' (Offline Fallback)', '') ?? 'Aura Free';
+  const aiQuota = entitlements?.features?.ai_copilot_queries;
+  const smsAllowed = entitlements?.features?.sms_auto_sync?.allowed ?? false;
+  const promoAllowed = entitlements?.features?.bucket_promo_matcher?.allowed ?? false;
+
+  const badgeTone: 'green' | 'blue' | 'orange' | 'red' | 'neutral' =
+    status === 'ACTIVE'
+      ? 'green'
+      : status === 'TRIALING'
+      ? 'blue'
+      : status === 'GRACE_PERIOD'
+      ? 'orange'
+      : status === 'SUSPENDED'
+      ? 'red'
+      : 'neutral';
+
+  const validityHeadline = entitlements?.inGracePeriod
+    ? `${entitlements.daysLeftInGrace} day(s) left`
+    : entitlements?.inTrial
+    ? `${entitlements.daysLeftInTrial} day(s) left`
+    : entitlements?.currentPeriodEnd
+    ? new Date(entitlements.currentPeriodEnd).toLocaleDateString('en-US', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+      })
+    : 'Free Forever';
+
+  const validitySub = entitlements?.inGracePeriod
+    ? 'Grace period active — renew to keep access'
+    : entitlements?.inTrial
+    ? 'Free trial period active'
+    : entitlements?.currentPeriodEnd
+    ? 'Next renewal / period end'
+    : 'Upgrade anytime for Pro AI & SMS sync';
+
+  return (
+    <Card
+      title={
+        <span className="inline-flex items-center gap-2 flex-wrap">
+          <Crown className="w-4 h-4 text-[#007AFF]" />
+          <span>My Subscription</span>
+          <Badge tone={badgeTone}>{status}</Badge>
+          {liveConnected && <Badge tone="green">Live</Badge>}
+        </span>
+      }
+      subtitle="Your current Aura Wealth plan, validity, and unlocked features"
+      headerRight={
+        <Button variant="subtle" size="xs" onClick={onManagePlan}>
+          Manage Plan →
+        </Button>
+      }
+      className="animate-spring-in"
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* Active Plan & Renewal / Trial / Grace */}
+        <div
+          className="p-3.5 rounded-xl border space-y-1"
+          style={{
+            backgroundColor: 'var(--bg-muted)',
+            borderColor: 'var(--border-hairline)',
+          }}
+        >
+          <div
+            className="text-[10px] font-bold uppercase tracking-wider"
+            style={{ color: 'var(--text-tertiary)' }}
+          >
+            Current Plan
+          </div>
+          <div className="text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+            {planName}
+          </div>
+          <div
+            className={`text-[11px] font-semibold ${
+              entitlements?.inGracePeriod
+                ? 'text-[#D97706]'
+                : entitlements?.inTrial
+                ? 'text-[#007AFF]'
+                : 'text-[#34C759]'
+            }`}
+          >
+            {validityHeadline} • {validitySub}
+          </div>
+        </div>
+
+        {/* AI CoPilot Quota */}
+        <div
+          className="p-3.5 rounded-xl border space-y-1"
+          style={{
+            backgroundColor: 'var(--bg-muted)',
+            borderColor: 'var(--border-hairline)',
+          }}
+        >
+          <div
+            className="text-[10px] font-bold uppercase tracking-wider"
+            style={{ color: 'var(--text-tertiary)' }}
+          >
+            AI CoPilot Quota
+          </div>
+          <div className="text-sm font-bold mono-nums" style={{ color: 'var(--text-primary)' }}>
+            {!aiQuota || aiQuota.limit === -1
+              ? 'Unlimited'
+              : `${aiQuota.used} / ${aiQuota.limit} used`}
+          </div>
+          <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            {!aiQuota || aiQuota.limit === -1
+              ? 'Full Pro AI insights & chat'
+              : `${aiQuota.remaining ?? 0} chats remaining this month`}
+          </div>
+        </div>
+
+        {/* Smart Features Status */}
+        <div
+          className="p-3.5 rounded-xl border space-y-1"
+          style={{
+            backgroundColor: 'var(--bg-muted)',
+            borderColor: 'var(--border-hairline)',
+          }}
+        >
+          <div
+            className="text-[10px] font-bold uppercase tracking-wider"
+            style={{ color: 'var(--text-tertiary)' }}
+          >
+            Smart Automations
+          </div>
+          <div className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+            {smsAllowed && promoAllowed ? 'All Pro Features On' : 'Standard Free Tier'}
+          </div>
+          <div
+            className={`text-[11px] font-semibold ${
+              smsAllowed ? 'text-[#34C759]' : 'text-[#8E8E93]'
+            }`}
+          >
+            {smsAllowed ? 'Bank SMS Sync + Promo AI active' : 'Upgrade for Bank SMS & Promo AI'}
+          </div>
+        </div>
+      </div>
+    </Card>
   );
 };
 

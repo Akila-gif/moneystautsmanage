@@ -22,3 +22,6 @@ Thumbs.db
 .idea/
 *.log
 npm-debug.log*
+
+# Separate standalone Git repository for company-wide subscription platform
+/subscription-platform/

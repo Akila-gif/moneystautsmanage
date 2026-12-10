@@ -14,6 +14,7 @@ export const SettingsDialog: React.FC = () => {
   const {
     settingsDialogOpen,
     setSettingsDialogOpen,
+    settingsDialogTab,
     theme,
     toggleTheme,
     navigate,
@@ -25,12 +26,15 @@ export const SettingsDialog: React.FC = () => {
   const [activeTabLabel, setActiveTabLabel] = useState('Profile & Identity');
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
 
-  // Reset mobile view back to clean Settings Menu whenever dialog opens
+  // Reset mobile view back to clean Settings Menu (or jump to detail if opened directly to subscription)
   useEffect(() => {
     if (settingsDialogOpen) {
-      setMobileView('menu');
+      setMobileView(settingsDialogTab === 'subscription' ? 'detail' : 'menu');
+      if (settingsDialogTab === 'subscription') {
+        setActiveTabLabel('Plan & Billing');
+      }
     }
-  }, [settingsDialogOpen]);
+  }, [settingsDialogOpen, settingsDialogTab]);
 
   // Scroll body to top when switching between mobile menu and detail pane
   useEffect(() => {
@@ -276,7 +280,7 @@ export const SettingsDialog: React.FC = () => {
         <div ref={scrollBodyRef} className="flex-1 overflow-y-auto overflow-x-hidden custom-scroll p-3 sm:p-6">
           <SettingsStudioContent
             mode="dialog"
-            initialTab="profile"
+            initialTab={settingsDialogTab}
             mobileView={mobileView}
             onMobileViewChange={setMobileView}
             onActiveTabChange={(_tab, label) => setActiveTabLabel(label)}

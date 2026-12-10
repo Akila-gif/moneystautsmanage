@@ -13,7 +13,15 @@ export const REST_ENDPOINTS = {
   syncPromotions: '/v1/promotions/sync',
   promotionById: (id: string) => `/v1/promotions/${id}`,
   surplusRules: '/v1/surplus-rules',
+  quickPresets: '/v1/quick-presets',
+  quickPresetById: (id: string) => `/v1/quick-presets/${id}`,
   copilotChat: '/v1/copilot/chat',
   notificationsBridge: '/api/notifications',
   settings: '/v1/settings',
+  // Strictly Finance Backend (aura-core-api) BFF routes — frontend NEVER calls subscription-service directly
+  billingPackages: '/v1/billing/packages',
+  billingEntitlements: '/v1/billing/entitlements',
+  billingCheckout: '/v1/billing/checkout',
+  billingCancel: '/v1/billing/cancel',
+  billingUsageConsume: '/v1/billing/usage/consume',
 } as const;

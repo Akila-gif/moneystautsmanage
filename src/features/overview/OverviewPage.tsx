@@ -20,6 +20,7 @@ import {
 } from '../../components/common';
 import type { EnvelopeDto, MerchantCategoryKey } from '../../types/domain';
 import { formatRs } from '../../utils/formatters';
+import { QuickBuySection } from '../spending/QuickBuySection';
 
 const ENVELOPE_ICON: Record<Exclude<MerchantCategoryKey, 'All'>, React.ReactNode> = {
   Transport: <Car className="w-4 h-4" />,
@@ -75,45 +76,11 @@ export const OverviewPage: React.FC = () => {
         }
       />
 
-      {/* Aura Copilot Insight Banner */}
-      {bannerVisible && (
-        <InfoBanner
-          accentStripeColor="#007AFF"
-          icon={<Zap className="w-5 h-5" />}
-          eyebrow="Smart Money Tip"
-          badge={<Badge tone="blue">Auto</Badge>}
-          description={
-            <>
-              You spent 18% more on <strong>Uber &amp; PickMe Food</strong> this week. Moving{' '}
-              <strong className="text-[#007AFF]">{formatRs(15000)}</strong> into your CAL Savings
-              fund can earn <strong className="text-[#34C759]">+1.2% extra interest</strong>.
-            </>
-          }
-          meta="From your Commercial Bank SMS alerts • Food & Dining"
-          onDismiss={() => setBannerVisible(false)}
-          actions={
-            <Button
-              variant="primary"
-              size="sm"
-              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-              onClick={() =>
-                pushToast(
-                  'Money Moved',
-                  'Moved Rs. 15,000 to your CAL Savings fund (+1.2% extra interest).'
-                )
-              }
-            >
-              Move Money
-            </Button>
-          }
-        />
-      )}
-
-      {/* 12-Column Responsive Bento Grid */}
+      {/* 12-Column Responsive Bento Grid — Monthly Expenses Primary Focus on Landing */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* BENTO 1: Monthly Spending */}
+        {/* BENTO 1 (Hero): Monthly Spending */}
         <Card
-          className="lg:col-span-8"
+          className="lg:col-span-8 flex flex-col justify-between"
           interactive
           onClick={() => navigate('monthly-spending')}
         >
@@ -174,66 +141,8 @@ export const OverviewPage: React.FC = () => {
           />
         </Card>
 
-        {/* BENTO 2: Total Savings & Wealth */}
-        <Card className="lg:col-span-4 flex flex-col justify-between gap-4" interactive>
-          <div>
-            <div className="flex items-center justify-between">
-              <span
-                className="text-xs font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                Total Wealth
-              </span>
-              <Badge tone="green">+{dashboard.netWorthGrowthPct}% this month</Badge>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2">
-              <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
-                Rs.
-              </span>
-              <span
-                className="text-2xl sm:text-3xl font-extrabold mono-nums"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {dashboard.netWorthLkr.toLocaleString()}
-              </span>
-            </div>
-            <div className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-              +Rs. {dashboard.monthlyCapitalGainLkr.toLocaleString()} earned this month
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[
-              { label: 'Shares', pct: '53.2%', val: 'Rs. 6.85M', color: '#34C759' },
-              { label: 'Fixed', pct: '34.9%', val: 'Rs. 4.80M', color: '#007AFF' },
-              { label: 'Other', pct: '11.9%', val: 'Rs. 2.20M', color: '#FF9500' },
-            ].map((tile) => (
-              <div
-                key={tile.label}
-                className="p-2 rounded-xl"
-                style={{ backgroundColor: 'var(--bg-muted)' }}
-              >
-                <div className="text-[10px]" style={{ color: 'var(--text-tertiary)' }}>
-                  {tile.label}
-                </div>
-                <div className="font-bold mono-nums mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                  {tile.pct}
-                </div>
-                <div className="text-[10px] font-semibold" style={{ color: tile.color }}>
-                  {tile.val}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <Button
-            variant="secondary"
-            fullWidth
-            onClick={() => navigate('wealth-pillars')}
-          >
-            <span className="text-[#007AFF]">View My Investments →</span>
-          </Button>
-        </Card>
+        {/* BENTO 2 (Top Right Companion): 1-Tap Quick Buy Buttons (Max 6 Items) */}
+        <QuickBuySection mode="overview" className="lg:col-span-4" />
 
         {/* BENTO 3: Spending Categories */}
         <Card
@@ -380,6 +289,104 @@ export const OverviewPage: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* Aura Copilot Insight Banner (below primary Monthly Expenses hero) */}
+      {bannerVisible && (
+        <InfoBanner
+          accentStripeColor="#007AFF"
+          icon={<Zap className="w-5 h-5" />}
+          eyebrow="Smart Money Tip"
+          badge={<Badge tone="blue">Auto</Badge>}
+          description={
+            <>
+              You spent 18% more on <strong>Uber &amp; PickMe Food</strong> this week. Moving{' '}
+              <strong className="text-[#007AFF]">{formatRs(15000)}</strong> into your CAL Savings
+              fund can earn <strong className="text-[#34C759]">+1.2% extra interest</strong>.
+            </>
+          }
+          meta="From your Commercial Bank SMS alerts • Food & Dining"
+          onDismiss={() => setBannerVisible(false)}
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+              onClick={() =>
+                pushToast(
+                  'Money Moved',
+                  'Moved Rs. 15,000 to your CAL Savings fund (+1.2% extra interest).'
+                )
+              }
+            >
+              Move Money
+            </Button>
+          }
+        />
+      )}
+
+      {/* Secondary Row: Total Savings & Wealth Summary */}
+      <Card interactive>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span
+                className="text-xs font-bold uppercase tracking-wider"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Total Wealth
+              </span>
+              <Badge tone="green">+{dashboard.netWorthGrowthPct}% this month</Badge>
+            </div>
+            <div className="flex items-baseline gap-1.5 mt-1.5">
+              <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+                Rs.
+              </span>
+              <span
+                className="text-2xl font-extrabold mono-nums"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {dashboard.netWorthLkr.toLocaleString()}
+              </span>
+              <span className="text-xs ml-1.5" style={{ color: 'var(--text-secondary)' }}>
+                +Rs. {dashboard.monthlyCapitalGainLkr.toLocaleString()} earned this month
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 text-center text-xs lg:min-w-[340px]">
+            {[
+              { label: 'Shares', pct: '53.2%', val: 'Rs. 6.85M', color: '#34C759' },
+              { label: 'Fixed', pct: '34.9%', val: 'Rs. 4.80M', color: '#007AFF' },
+              { label: 'Other', pct: '11.9%', val: 'Rs. 2.20M', color: '#FF9500' },
+            ].map((tile) => (
+              <div
+                key={tile.label}
+                className="px-3 py-2 rounded-xl"
+                style={{ backgroundColor: 'var(--bg-muted)' }}
+              >
+                <div className="text-[10px]" style={{ color: 'var(--text-tertiary)' }}>
+                  {tile.label}
+                </div>
+                <div className="font-bold mono-nums mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                  {tile.pct}
+                </div>
+                <div className="text-[10px] font-semibold" style={{ color: tile.color }}>
+                  {tile.val}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="shrink-0">
+            <Button
+              variant="secondary"
+              onClick={() => navigate('wealth-pillars')}
+            >
+              <span className="text-[#007AFF]">View My Investments →</span>
+            </Button>
+          </div>
+        </div>
+      </Card>
     </div>
   );
 };

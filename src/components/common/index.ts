@@ -67,3 +67,6 @@ export type {
 
 export { InfoBanner } from './InfoBanner';
 export type { InfoBannerProps } from './InfoBanner';
+
+export { QuickActionTile } from './QuickActionTile';
+export type { QuickActionTileProps } from './QuickActionTile';

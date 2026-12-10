@@ -7,6 +7,7 @@ import {
   Moon,
   MessageSquare,
   ArrowLeft,
+  Crown,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuraApp } from '../../context/AuraAppContext';
@@ -40,6 +41,8 @@ export const WorkstationHeader: React.FC = () => {
     setSidebarMobileOpen,
     setCoPilotOpen,
     setSettingsDialogOpen,
+    openSettingsTab,
+    subscriptionEntitlements,
     userSettings,
     dashboard,
     apiSourceMode,
@@ -146,6 +149,39 @@ export const WorkstationHeader: React.FC = () => {
 
       {/* Right Actions */}
       <div className="flex items-center gap-2 shrink-0">
+        {subscriptionEntitlements && (
+          <button
+            type="button"
+            onClick={() => openSettingsTab('subscription')}
+            title="View Plan, Trial & Grace Billing Status"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold apple-press hover:opacity-90"
+            style={{
+              backgroundColor: subscriptionEntitlements.inGracePeriod
+                ? '#FFF4E5'
+                : subscriptionEntitlements.inTrial
+                ? '#EBF5FF'
+                : 'var(--bg-surface)',
+              borderColor: subscriptionEntitlements.inGracePeriod
+                ? 'rgba(217, 119, 6, 0.35)'
+                : 'var(--border-hairline)',
+              color: subscriptionEntitlements.inGracePeriod
+                ? '#D97706'
+                : subscriptionEntitlements.inTrial
+                ? '#007AFF'
+                : 'var(--text-primary)',
+            }}
+          >
+            <Crown className="w-3.5 h-3.5 text-[#007AFF]" />
+            <span>
+              {subscriptionEntitlements.inGracePeriod
+                ? `Grace (${subscriptionEntitlements.daysLeftInGrace}d)`
+                : subscriptionEntitlements.inTrial
+                ? `Trial (${subscriptionEntitlements.daysLeftInTrial}d)`
+                : subscriptionEntitlements.planName.replace(' (Offline Fallback)', '')}
+            </span>
+          </button>
+        )}
+
         {activeRoute !== 'scanner' && (
           <Button
             variant="primary"

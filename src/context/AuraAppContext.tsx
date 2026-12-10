@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { ENV } from '../config/env';
 import { getAccentToken } from '../config/themeTokens';
 import { financeApi } from '../services/api/financeApi';
+import { subscriptionApi } from '../services/api/subscriptionApi';
 import { httpClient } from '../services/api/httpClient';
 import {
   SEED_ASSET_PILLARS,
@@ -12,6 +13,7 @@ import {
   SEED_INCOME_STREAMS,
   SEED_OTP,
   SEED_PROMOTIONS,
+  SEED_QUICK_PRESETS,
   SEED_SINKING_FUNDS,
   SEED_SMS_QUEUE,
   SEED_SURPLUS_RULES,
@@ -30,9 +32,13 @@ import type {
   MerchantCategoryKey,
   OtpCaptureDto,
   PromotionDto,
+  PublicSubscriptionPackageDto,
+  QuickExpensePresetDto,
   ScannedBillPayloadDto,
+  SettingsTabId,
   SinkingFundDto,
   SmsQueueItemDto,
+  SubscriptionEntitlementsDto,
   SurplusRuleDto,
   ThemeAppearance,
   UserSettingsDto,
@@ -66,6 +72,22 @@ interface AuraAppContextValue {
   setCoPilotOpen: React.Dispatch<React.SetStateAction<boolean>>;
   settingsDialogOpen: boolean;
   setSettingsDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  settingsDialogTab: SettingsTabId;
+  openSettingsTab: (tab: SettingsTabId) => void;
+  activeSubscriberId: string;
+  setActiveSubscriberId: (id: string) => void;
+  subscriptionEntitlements: SubscriptionEntitlementsDto | null;
+  subscriptionPackages: PublicSubscriptionPackageDto[];
+  subscriptionLiveConnected: boolean;
+  refreshSubscription: (subscriberId?: string) => Promise<void>;
+  checkoutSubscription: (params: {
+    packageCode: string;
+    channel: 'PAYHERE' | 'STRIPE' | 'APPLE_IAP' | 'GOOGLE_PLAY';
+    currency: 'LKR' | 'USD';
+    startTrial: boolean;
+    couponCode?: string;
+  }) => Promise<void>;
+  cancelActiveSubscription: () => Promise<void>;
   userSettings: UserSettingsDto;
   saveUserSettings: (next: UserSettingsDto) => Promise<void>;
   resetUserSettings: () => Promise<void>;
@@ -79,6 +101,7 @@ interface AuraAppContextValue {
   incomeStreams: IncomeStreamDto[];
   sinkingFunds: SinkingFundDto[];
   promotions: PromotionDto[];
+  quickPresets: QuickExpensePresetDto[];
   surplusRules: SurplusRuleDto[];
   latestOtp: OtpCaptureDto;
   latestCardAlert: CardAlertDto;
@@ -109,6 +132,10 @@ interface AuraAppContextValue {
   deletePromotion: (id: string) => Promise<void>;
   syncScrapedPromotions: () => Promise<void>;
   toggleSurplusRule: (id: string) => Promise<void>;
+  addQuickPreset: (preset: Omit<QuickExpensePresetDto, 'id'>) => Promise<void>;
+  editQuickPreset: (id: string, patch: Partial<Omit<QuickExpensePresetDto, 'id'>>) => Promise<void>;
+  deleteQuickPreset: (id: string) => Promise<void>;
+  triggerQuickPreset: (preset: QuickExpensePresetDto) => Promise<void>;
   sendCoPilotMessage: (text: string) => Promise<void>;
   refreshAllFromRest: () => Promise<void>;
 }
@@ -130,6 +157,12 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
   const [coPilotOpen, setCoPilotOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
+  const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsTabId>('profile');
+  const [activeSubscriberId, setActiveSubscriberId] = useState<string>(ENV.defaultSubscriberId);
+  const [subscriptionEntitlements, setSubscriptionEntitlements] =
+    useState<SubscriptionEntitlementsDto | null>(null);
+  const [subscriptionPackages, setSubscriptionPackages] = useState<PublicSubscriptionPackageDto[]>([]);
+  const [subscriptionLiveConnected, setSubscriptionLiveConnected] = useState<boolean>(false);
   const [userSettings, setUserSettings] = useState<UserSettingsDto>(SEED_USER_SETTINGS);
   const [apiBaseUrl, setApiBaseUrl] = useState<string>(ENV.apiBaseUrl);
   const [apiSourceMode, setApiSourceMode] = useState<'rest-api' | 'local-fallback'>('local-fallback');
@@ -141,6 +174,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [incomeStreams, setIncomeStreams] = useState<IncomeStreamDto[]>(SEED_INCOME_STREAMS);
   const [sinkingFunds, setSinkingFunds] = useState<SinkingFundDto[]>(SEED_SINKING_FUNDS);
   const [promotions, setPromotions] = useState<PromotionDto[]>(SEED_PROMOTIONS);
+  const [quickPresets, setQuickPresets] = useState<QuickExpensePresetDto[]>(SEED_QUICK_PRESETS);
   const [surplusRules, setSurplusRules] = useState<SurplusRuleDto[]>(SEED_SURPLUS_RULES);
   const [latestOtp] = useState<OtpCaptureDto>(SEED_OTP);
   const [latestCardAlert] = useState<CardAlertDto>(SEED_CARD_ALERT);
@@ -162,7 +196,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const refreshAllFromRest = useCallback(async () => {
-    const [d, env, sms, pil, inc, sf, prom, sr, prefs] = await Promise.all([
+    const [d, env, sms, pil, inc, sf, prom, presets, sr, prefs] = await Promise.all([
       financeApi.getDashboardSummary(),
       financeApi.getEnvelopes(),
       financeApi.getSmsQueue(),
@@ -170,6 +204,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
       financeApi.getIncomeStreams(),
       financeApi.getSinkingFunds(),
       financeApi.getPromotions(),
+      financeApi.getQuickPresets(),
       financeApi.getSurplusRules(),
       financeApi.getUserSettings(),
     ]);
@@ -180,6 +215,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIncomeStreams(inc.data);
     setSinkingFunds(sf.data);
     setPromotions(prom.data);
+    setQuickPresets(presets.data);
     setSurplusRules(sr.data);
     setUserSettings(prefs.data);
     setApiSourceMode(d.meta.source);
@@ -516,7 +552,121 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
     pushToast('Rule Updated', `${res.data.name} is now ${res.data.active ? 'On' : 'Paused'}.`);
   };
 
+  const addQuickPreset = async (preset: Omit<QuickExpensePresetDto, 'id'>) => {
+    const res = await financeApi.createQuickPreset(preset);
+    setQuickPresets((prev) => [res.data, ...prev]);
+    pushToast(
+      'Quick Buy Saved',
+      `${res.data.label} (Rs. ${res.data.amountLkr.toLocaleString()}) is now ready for 1-tap on Home.`
+    );
+  };
+
+  const editQuickPreset = async (
+    id: string,
+    patch: Partial<Omit<QuickExpensePresetDto, 'id'>>
+  ) => {
+    const res = await financeApi.updateQuickPreset(id, patch);
+    setQuickPresets((prev) => prev.map((item) => (item.id === id ? res.data : item)));
+    pushToast('Quick Buy Updated', `Updated "${res.data.label}" preset.`);
+  };
+
+  const deleteQuickPreset = async (id: string) => {
+    await financeApi.deleteQuickPreset(id);
+    setQuickPresets((prev) => prev.filter((item) => item.id !== id));
+    pushToast('Quick Buy Removed', 'Deleted item from your 1-tap list.', 'info');
+  };
+
+  const triggerQuickPreset = async (preset: QuickExpensePresetDto) => {
+    await logQuickExpense({
+      merchant: preset.merchant,
+      categoryKey: preset.categoryKey,
+      amountLkr: preset.amountLkr,
+      paymentMethod: preset.paymentMethod,
+      note: preset.note?.trim()
+        ? `1-Tap Buy (${preset.label}) • ${preset.note.trim()}`
+        : `1-Tap Instant Buy: ${preset.label}`,
+    });
+    const res = await financeApi.updateQuickPreset(preset.id, {
+      tapCount: (preset.tapCount ?? 0) + 1,
+    });
+    setQuickPresets((prev) => prev.map((item) => (item.id === preset.id ? res.data : item)));
+  };
+
+  const openSettingsTab = useCallback((tab: SettingsTabId) => {
+    setSettingsDialogTab(tab);
+    setSettingsDialogOpen(true);
+    setSidebarMobileOpen(false);
+  }, []);
+
+  const refreshSubscription = useCallback(
+    async (subscriberId?: string) => {
+      const targetId = subscriberId ?? activeSubscriberId;
+      const [entRes, pkgRes] = await Promise.all([
+        subscriptionApi.getEntitlements(targetId),
+        subscriptionApi.getPublicPackages(),
+      ]);
+      setSubscriptionEntitlements(entRes.data);
+      setSubscriptionPackages(pkgRes.data);
+      setSubscriptionLiveConnected(entRes.live || pkgRes.live);
+    },
+    [activeSubscriberId]
+  );
+
+  useEffect(() => {
+    void refreshSubscription(activeSubscriberId);
+  }, [activeSubscriberId, refreshSubscription]);
+
+  const checkoutSubscription = async (params: {
+    packageCode: string;
+    channel: 'PAYHERE' | 'STRIPE' | 'APPLE_IAP' | 'GOOGLE_PLAY';
+    currency: 'LKR' | 'USD';
+    startTrial: boolean;
+    couponCode?: string;
+  }) => {
+    const res = await subscriptionApi.startCheckout({
+      externalUserId: activeSubscriberId,
+      email: userSettings.email,
+      displayName: userSettings.fullName,
+      ...params,
+    });
+    await refreshSubscription(activeSubscriberId);
+    pushToast(
+      params.startTrial ? 'Free Trial Started' : 'Subscription Activated',
+      `${params.packageCode} is now ${res.subscription.status}${
+        res.amountCharged > 0
+          ? ` (${res.currency} ${res.amountCharged.toLocaleString()})`
+          : ''
+      }.`
+    );
+  };
+
+  const cancelActiveSubscription = async () => {
+    await subscriptionApi.cancelSubscription(activeSubscriberId);
+    await refreshSubscription(activeSubscriberId);
+    pushToast(
+      'Subscription Canceled',
+      'Your plan will remain active until the end of the current billing period.',
+      'info'
+    );
+  };
+
   const sendCoPilotMessage = async (text: string) => {
+    const quota = await subscriptionApi.consumeUsage(
+      activeSubscriberId,
+      'ai_copilot_queries',
+      1,
+      `cp-${Date.now()}`
+    );
+    if (!quota.allowed && quota.quotaExceeded) {
+      pushToast(
+        'AI Monthly Quota Reached',
+        quota.message ?? 'Upgrade to Aura Pro for unlimited AI CoPilot chats.',
+        'error'
+      );
+      openSettingsTab('subscription');
+      return;
+    }
+
     const userMsg: CoPilotMessageDto = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -526,6 +676,9 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setCoPilotMessages((prev) => [...prev, userMsg]);
     const res = await financeApi.sendCoPilotPrompt(text);
     setCoPilotMessages((prev) => [...prev, res.data]);
+    if (quota.live) {
+      void refreshSubscription(activeSubscriberId);
+    }
   };
 
   return (
@@ -550,6 +703,16 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCoPilotOpen,
         settingsDialogOpen,
         setSettingsDialogOpen,
+        settingsDialogTab,
+        openSettingsTab,
+        activeSubscriberId,
+        setActiveSubscriberId,
+        subscriptionEntitlements,
+        subscriptionPackages,
+        subscriptionLiveConnected,
+        refreshSubscription,
+        checkoutSubscription,
+        cancelActiveSubscription,
         userSettings,
         saveUserSettings,
         resetUserSettings,
@@ -563,6 +726,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
         incomeStreams,
         sinkingFunds,
         promotions,
+        quickPresets,
         surplusRules,
         latestOtp,
         latestCardAlert,
@@ -587,6 +751,10 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deletePromotion,
         syncScrapedPromotions,
         toggleSurplusRule,
+        addQuickPreset,
+        editQuickPreset,
+        deleteQuickPreset,
+        triggerQuickPreset,
         sendCoPilotMessage,
         refreshAllFromRest,
       }}

@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   User,
+  Crown,
   Palette,
   Fingerprint,
   Landmark,
@@ -49,6 +50,19 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     icon: User,
     keywords: ['profile', 'name', 'email', 'account', 'identity', 'alex', 'member', 'kyc', 'nic', 'currency'],
     getIndicator: () => ({ kind: 'chevron' }),
+  },
+  {
+    id: 'subscription',
+    group: 'system',
+    label: 'Plan & Billing',
+    breadcrumbLabel: 'PLAN & BILLING',
+    pageTitle: 'Subscription & Plan',
+    versionBadge: 'Membership',
+    panelTitle: 'My Subscription & Plan',
+    panelSubtitle: 'Manage your Aura Wealth plan, free trial, promo codes, and billing',
+    icon: Crown,
+    keywords: ['subscription', 'plan', 'billing', 'pro', 'trial', 'grace', 'upgrade', 'coupon', 'payhere', 'stripe'],
+    getIndicator: () => ({ kind: 'pill', text: 'PRO', tone: 'blue' }),
   },
   {
     id: 'appearance',

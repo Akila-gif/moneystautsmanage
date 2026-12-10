@@ -5,6 +5,7 @@ export interface AppEnvironmentConfig {
   useMockFallback: boolean;
   requestTimeoutMs: number;
   notificationBridgeEndpoint: string;
+  defaultSubscriberId: string;
 }
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
@@ -16,4 +17,5 @@ export const ENV: AppEnvironmentConfig = {
   useMockFallback: metaEnv.VITE_USE_MOCK_FALLBACK !== 'false',
   requestTimeoutMs: Number(metaEnv.VITE_API_TIMEOUT_MS || 8000),
   notificationBridgeEndpoint: '/api/notifications',
+  defaultSubscriberId: metaEnv.VITE_SUBSCRIBER_ID || 'usr-alex-001',
 };

@@ -7,6 +7,7 @@ import type {
   EnvelopeDto,
   IncomeStreamDto,
   PromotionDto,
+  QuickExpensePresetDto,
   ScannedBillPayloadDto,
   SinkingFundDto,
   SmsQueueItemDto,
@@ -21,6 +22,7 @@ import {
   SEED_ENVELOPES,
   SEED_INCOME_STREAMS,
   SEED_PROMOTIONS,
+  SEED_QUICK_PRESETS,
   SEED_SINKING_FUNDS,
   SEED_SMS_QUEUE,
   SEED_SURPLUS_RULES,
@@ -34,6 +36,7 @@ const STORAGE_KEYS = {
   income: 'aura_rest_income_v1',
   sinkingFunds: 'aura_rest_sinking_funds_v1',
   promotions: 'aura_rest_promotions_v1',
+  quickPresets: 'aura_rest_quick_presets_v1',
   rules: 'aura_rest_surplus_rules_v1',
   settings: 'aura_rest_settings_v1',
 } as const;
@@ -458,6 +461,75 @@ export const financeApi = {
       () => {
         writeLocal(STORAGE_KEYS.settings, SEED_USER_SETTINGS);
         return SEED_USER_SETTINGS;
+      }
+    );
+  },
+
+  getQuickPresets(): Promise<ApiResponse<QuickExpensePresetDto[]>> {
+    return withRestFallback(
+      () => httpClient.get<QuickExpensePresetDto[]>(REST_ENDPOINTS.quickPresets),
+      () => readLocal(STORAGE_KEYS.quickPresets, SEED_QUICK_PRESETS)
+    );
+  },
+
+  createQuickPreset(
+    preset: Omit<QuickExpensePresetDto, 'id'>
+  ): Promise<ApiResponse<QuickExpensePresetDto>> {
+    return withRestFallback(
+      () =>
+        httpClient.post<QuickExpensePresetDto, Omit<QuickExpensePresetDto, 'id'>>(
+          REST_ENDPOINTS.quickPresets,
+          preset
+        ),
+      () => {
+        const list = readLocal(STORAGE_KEYS.quickPresets, SEED_QUICK_PRESETS);
+        const created: QuickExpensePresetDto = {
+          ...preset,
+          id: `qp-${Date.now()}`,
+          tapCount: preset.tapCount ?? 0,
+        };
+        writeLocal(STORAGE_KEYS.quickPresets, [created, ...list]);
+        return created;
+      }
+    );
+  },
+
+  updateQuickPreset(
+    id: string,
+    patch: Partial<Omit<QuickExpensePresetDto, 'id'>>
+  ): Promise<ApiResponse<QuickExpensePresetDto>> {
+    return withRestFallback(
+      () =>
+        httpClient.patch<QuickExpensePresetDto, Partial<Omit<QuickExpensePresetDto, 'id'>>>(
+          REST_ENDPOINTS.quickPresetById(id),
+          patch
+        ),
+      () => {
+        const list = readLocal(STORAGE_KEYS.quickPresets, SEED_QUICK_PRESETS);
+        let updated: QuickExpensePresetDto | undefined;
+        const next = list.map((item) => {
+          if (item.id === id) {
+            updated = { ...item, ...patch };
+            return updated;
+          }
+          return item;
+        });
+        writeLocal(STORAGE_KEYS.quickPresets, next);
+        return updated ?? list[0];
+      }
+    );
+  },
+
+  deleteQuickPreset(id: string): Promise<ApiResponse<{ id: string }>> {
+    return withRestFallback(
+      () => httpClient.delete<{ id: string }>(REST_ENDPOINTS.quickPresetById(id)),
+      () => {
+        const list = readLocal(STORAGE_KEYS.quickPresets, SEED_QUICK_PRESETS);
+        writeLocal(
+          STORAGE_KEYS.quickPresets,
+          list.filter((item) => item.id !== id)
+        );
+        return { id };
       }
     );
   },

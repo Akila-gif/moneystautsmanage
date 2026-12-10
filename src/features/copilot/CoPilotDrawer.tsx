@@ -9,8 +9,12 @@ export const CoPilotDrawer: React.FC = () => {
     setCoPilotOpen,
     coPilotMessages,
     sendCoPilotMessage,
+    subscriptionEntitlements,
+    openSettingsTab,
     pushToast,
   } = useAuraApp();
+
+  const aiQuota = subscriptionEntitlements?.features?.ai_copilot_queries;
 
   const [draft, setDraft] = useState('');
 
@@ -44,8 +48,24 @@ export const CoPilotDrawer: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {aiQuota && (
+            <button
+              type="button"
+              onClick={() => {
+                setCoPilotOpen(false);
+                openSettingsTab('subscription');
+              }}
+              title="AI CoPilot Monthly Quota (Managed by Subscription Platform)"
+            >
+              <Badge tone={aiQuota.limit === -1 ? 'green' : aiQuota.allowed ? 'blue' : 'orange'}>
+                {aiQuota.limit === -1
+                  ? 'Unlimited AI'
+                  : `${aiQuota.remaining ?? 0}/${aiQuota.limit} left`}
+              </Badge>
+            </button>
+          )}
           <Badge tone="green" dot pulse>
-            Live 12ms
+            Live
           </Badge>
           <button
             type="button"

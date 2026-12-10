@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { AlertTriangle, Clock } from 'lucide-react';
 import { AuraAppProvider, useAuraApp } from './context/AuraAppContext';
 import { WorkstationHeader } from './components/layout/WorkstationHeader';
 import { SidebarNavigator } from './components/layout/SidebarNavigator';
@@ -75,6 +76,8 @@ const WorkstationContent: React.FC = () => {
     confirmSmsItem,
     toasts,
     dismissToast,
+    subscriptionEntitlements,
+    openSettingsTab,
   } = useAuraApp();
 
   return (
@@ -85,6 +88,36 @@ const WorkstationContent: React.FC = () => {
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
       <WorkstationHeader />
+
+      {/* Live Subscription Grace Period / Trial Ending Banner from company-subscription-service */}
+      {subscriptionEntitlements?.bannerMessage && (
+        <div
+          className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"
+          style={{
+            backgroundColor: subscriptionEntitlements.inGracePeriod
+              ? 'rgba(255, 149, 0, 0.14)'
+              : 'rgba(0, 122, 255, 0.10)',
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {subscriptionEntitlements.inGracePeriod ? (
+              <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0" />
+            ) : (
+              <Clock className="w-4 h-4 text-[#007AFF] shrink-0" />
+            )}
+            <span className="font-semibold truncate">{subscriptionEntitlements.bannerMessage}</span>
+          </div>
+          <Button
+            variant={subscriptionEntitlements.inGracePeriod ? 'primary' : 'subtle'}
+            size="xs"
+            onClick={() => openSettingsTab('subscription')}
+          >
+            Manage Plan
+          </Button>
+        </div>
+      )}
 
       <div className="flex-1 flex overflow-hidden relative">
         <SidebarNavigator />

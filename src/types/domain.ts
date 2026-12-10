@@ -16,6 +16,29 @@ export type AppRouteId =
 
 export type MerchantCategoryKey = 'All' | 'Transport' | 'Groceries' | 'Food' | 'Utilities';
 
+export type QuickPresetIconKey =
+  | 'coffee'
+  | 'food'
+  | 'ride'
+  | 'grocery'
+  | 'fuel'
+  | 'bill'
+  | 'shopping'
+  | 'health';
+
+export interface QuickExpensePresetDto {
+  id: string;
+  label: string;
+  merchant: string;
+  amountLkr: number;
+  categoryKey: Exclude<MerchantCategoryKey, 'All'>;
+  paymentMethod: string;
+  iconKey: QuickPresetIconKey;
+  accentHex: string;
+  note?: string;
+  tapCount?: number;
+}
+
 export type ThemeAppearance = 'light' | 'dark';
 
 export type AppearanceMode = 'light' | 'dark' | 'auto';
@@ -179,6 +202,7 @@ export interface DashboardSummaryDto {
 
 export type SettingsTabId =
   | 'profile'
+  | 'subscription'
   | 'appearance'
   | 'security'
   | 'banking'
@@ -186,6 +210,52 @@ export type SettingsTabId =
   | 'scanner'
   | 'copilot'
   | 'backup';
+
+export interface SubscriptionFeatureAccessDto {
+  valueType: 'BOOLEAN' | 'METERED_MONTHLY' | 'MAX_COUNT';
+  allowed: boolean;
+  limit: number; // -1 = Unlimited
+  used: number;
+  remaining: number | null;
+}
+
+export interface SubscriptionEntitlementsDto {
+  productSlug: string;
+  externalUserId: string;
+  subscriptionId: string | null;
+  status: 'FREE' | 'TRIALING' | 'ACTIVE' | 'GRACE_PERIOD' | 'SUSPENDED' | 'CANCELED' | 'EXPIRED' | string;
+  planCode: string;
+  planName: string;
+  inTrial: boolean;
+  trialEndsAt: string | null;
+  daysLeftInTrial: number;
+  inGracePeriod: boolean;
+  graceEndsAt: string | null;
+  daysLeftInGrace: number;
+  currentPeriodEnd: string | null;
+  bannerMessage: string | null;
+  features: Record<string, SubscriptionFeatureAccessDto>;
+}
+
+export interface PublicSubscriptionPackageDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  billingCycle: 'MONTHLY' | 'YEARLY' | 'LIFETIME' | 'CUSTOM_DAYS';
+  priceLkr: number;
+  priceUsd: number;
+  trialDays: number;
+  gracePeriodDays: number;
+  dunningRetryDays: number[];
+  isDefaultFree: boolean;
+  entitlements: Array<{
+    id: string;
+    boolValue: boolean;
+    numericLimit: number;
+    feature: { code: string; name: string; valueType: string; unitLabel: string | null };
+  }>;
+}
 
 export type CseSyncFrequency = 'Realtime T+0' | 'Every 5 mins' | 'Hourly';
 

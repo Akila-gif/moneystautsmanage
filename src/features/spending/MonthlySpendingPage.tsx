@@ -33,6 +33,7 @@ import type { EnvelopeDto, MerchantCategoryKey, SmsQueueItemDto } from '../../ty
 import { PAYMENT_METHOD_SELECT_OPTIONS } from '../../config/paymentOptions';
 import { formatRs } from '../../utils/formatters';
 import { MerchantFeedsSection } from '../bills/MerchantFeedsSection';
+import { QuickBuySection } from './QuickBuySection';
 
 type MonthOption = '2026-12' | '2026-11' | '2026-10';
 
@@ -555,6 +556,9 @@ export const MonthlySpendingPage: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* Predefined 1-Tap Quick Buy Items (shown on Home page for instant logging) */}
+      <QuickBuySection mode="manage" />
 
       {/* Direct App Feeds (Uber Ride, PickMe Ride, Uber Eats, PickMe Food, Keells, Cargills) */}
       <MerchantFeedsSection onCategoryFilterChange={(cat) => setSelectedCategory(cat)} />
