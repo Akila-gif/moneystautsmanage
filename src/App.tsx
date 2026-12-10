@@ -7,6 +7,7 @@ import { FloatingBottomDock } from './components/layout/FloatingBottomDock';
 import { Button, Modal, ToastContainer } from './components/common';
 import { formatLkr } from './utils/formatters';
 import { OverviewPage } from './features/overview/OverviewPage';
+import { AuthScreen } from './features/auth/AuthScreen';
 
 // Route-level code-splitting for faster initial mobile & desktop paint
 const MonthlySpendingPage = lazy(() =>
@@ -69,6 +70,8 @@ const RouteLoadingFallback: React.FC = () => (
 
 const WorkstationContent: React.FC = () => {
   const {
+    authUser,
+    authReady,
     theme,
     activeRoute,
     inspectedSms,
@@ -79,6 +82,37 @@ const WorkstationContent: React.FC = () => {
     subscriptionEntitlements,
     openSettingsTab,
   } = useAuraApp();
+
+  if (!authReady) {
+    return (
+      <div
+        className={`sf-ui h-screen w-screen flex flex-col items-center justify-center gap-3 ${
+          theme === 'light' ? 'theme-light' : 'theme-dark'
+        }`}
+        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+      >
+        <span
+          className="w-7 h-7 rounded-full border-2 border-t-transparent animate-spin"
+          style={{
+            borderColor: 'var(--accent-primary, #007AFF)',
+            borderTopColor: 'transparent',
+          }}
+        />
+        <span className="text-xs font-semibold" style={{ color: 'var(--text-tertiary)' }}>
+          Connecting securely to Aura Wealth…
+        </span>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <div className={theme === 'light' ? 'theme-light' : 'theme-dark'}>
+        <AuthScreen />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
 
   return (
     <div

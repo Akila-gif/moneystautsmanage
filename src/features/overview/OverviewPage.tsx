@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Zap,
   ArrowRight,
@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   InfoBanner,
   PageHeader,
   ProgressBar,
@@ -29,10 +30,18 @@ const ENVELOPE_ICON: Record<Exclude<MerchantCategoryKey, 'All'>, React.ReactNode
   Utilities: <Zap className="w-4 h-4" />,
 };
 
+function formatCompactLkr(amount: number): string {
+  if (amount >= 1_000_000) return `Rs. ${(amount / 1_000_000).toFixed(2)}M`;
+  if (amount >= 1_000) return `Rs. ${(amount / 1_000).toFixed(1)}K`;
+  return `Rs. ${Math.round(amount).toLocaleString()}`;
+}
+
 export const OverviewPage: React.FC = () => {
   const {
     dashboard,
     envelopes,
+    smsQueue,
+    assetPillars,
     simulateIncomingSms,
     navigate,
     setCoPilotOpen,
@@ -41,8 +50,89 @@ export const OverviewPage: React.FC = () => {
   } = useAuraApp();
 
   const [bannerVisible, setBannerVisible] = useState(true);
-  const safelyLeft = dashboard.monthlyCapLkr - dashboard.monthlyOutflowLkr;
-  const spentPct = ((dashboard.monthlyOutflowLkr / dashboard.monthlyCapLkr) * 100).toFixed(1);
+
+  const now = new Date();
+  const monthLabel = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const totalDaysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysLeftInMonth = Math.max(1, totalDaysInMonth - now.getDate() + 1);
+
+  const safelyLeft = Math.max(0, dashboard.monthlyCapLkr - dashboard.monthlyOutflowLkr);
+  const dailyLimit = Math.round(safelyLeft / daysLeftInMonth);
+  const spentPct =
+    dashboard.monthlyCapLkr > 0
+      ? ((dashboard.monthlyOutflowLkr / dashboard.monthlyCapLkr) * 100).toFixed(1)
+      : '0.0';
+
+  const progressSegments = useMemo(() => {
+    const cap = Math.max(1, dashboard.monthlyCapLkr);
+    const byCat = (cat: Exclude<MerchantCategoryKey, 'All'>) =>
+      envelopes.find((e) => e.categoryKey === cat)?.spentLkr ?? 0;
+
+    const groPct = Math.round((byCat('Groceries') / cap) * 1000) / 10;
+    const trnPct = Math.round((byCat('Transport') / cap) * 1000) / 10;
+    const fodPct = Math.round((byCat('Food') / cap) * 1000) / 10;
+    const utlPct = Math.round((byCat('Utilities') / cap) * 1000) / 10;
+    const savedPct = Math.max(0, Math.round((100 - groPct - trnPct - fodPct - utlPct) * 10) / 10);
+
+    return [
+      { id: 'g', label: 'Groceries', pct: groPct, color: '#007AFF' },
+      { id: 't', label: 'Transport', pct: trnPct, color: '#5856D6' },
+      { id: 'd', label: 'Food', pct: fodPct, color: '#FF9500' },
+      { id: 'u', label: 'Bills', pct: utlPct, color: '#AF52DE' },
+      { id: 'b', label: 'Remaining', pct: savedPct, color: '#34C759', highlight: true },
+    ];
+  }, [dashboard.monthlyCapLkr, envelopes]);
+
+  const groceryStores = useMemo(() => {
+    const groceryTxs = smsQueue.filter((tx) => tx.categoryKey === 'Groceries');
+    const grouped = new Map<string, { merchant: string; total: number; visits: number; lastNote: string }>();
+    for (const tx of groceryTxs) {
+      const key = tx.merchant.trim();
+      const prev = grouped.get(key);
+      if (prev) {
+        prev.total += tx.amountLkr;
+        prev.visits += 1;
+      } else {
+        grouped.set(key, {
+          merchant: key,
+          total: tx.amountLkr,
+          visits: 1,
+          lastNote: tx.breakdown || tx.subtitle,
+        });
+      }
+    }
+    const list = Array.from(grouped.values()).sort((a, b) => b.total - a.total);
+    const sum = list.reduce((acc, s) => acc + s.total, 0) || 1;
+    const palette = ['#007AFF', '#34C759', '#FF9500'];
+    return {
+      totalVisits: groceryTxs.length,
+      topStores: list.slice(0, 2).map((s, idx) => ({
+        ...s,
+        pct: Math.round((s.total / sum) * 1000) / 10,
+        color: palette[idx % palette.length],
+      })),
+    };
+  }, [smsQueue]);
+
+  const pillarTiles = useMemo(() => {
+    if (assetPillars.length === 0) {
+      return [
+        { label: 'Shares', pct: '0%', val: 'Rs. 0', color: '#34C759' },
+        { label: 'Fixed', pct: '0%', val: 'Rs. 0', color: '#007AFF' },
+        { label: 'Other', pct: '0%', val: 'Rs. 0', color: '#FF9500' },
+      ];
+    }
+    const total = assetPillars.reduce((acc, p) => acc + p.valueLkr, 0) || 1;
+    return assetPillars.slice(0, 3).map((p) => ({
+      label: p.code,
+      pct: `${((p.valueLkr / total) * 100).toFixed(1)}%`,
+      val: formatCompactLkr(p.valueLkr),
+      color: p.accentHex,
+    }));
+  }, [assetPillars]);
+
+  const isFreshAccount =
+    dashboard.monthlyOutflowLkr === 0 && smsQueue.length === 0 && assetPillars.length === 0;
 
   return (
     <div className="max-w-[1440px] mx-auto space-y-5 pb-28 animate-spring-in">
@@ -61,7 +151,7 @@ export const OverviewPage: React.FC = () => {
               }}
             >
               <Calendar className="w-3.5 h-3.5 opacity-70" />
-              <span>This Month (October 2024)</span>
+              <span>This Month ({monthLabel})</span>
             </div>
 
             <Button
@@ -93,7 +183,7 @@ export const OverviewPage: React.FC = () => {
                 >
                   Monthly Spending
                 </span>
-                <Badge tone="orange">Used {spentPct}%</Badge>
+                <Badge tone={Number(spentPct) > 80 ? 'orange' : 'green'}>Used {spentPct}%</Badge>
               </div>
               <div className="flex items-baseline gap-1.5 mt-2">
                 <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -114,7 +204,7 @@ export const OverviewPage: React.FC = () => {
                 <strong style={{ color: 'var(--text-primary)' }}>
                   Rs. {dashboard.monthlyCapLkr.toLocaleString()}.00
                 </strong>{' '}
-                • 8 days left this month
+                • {daysLeftInMonth} day{daysLeftInMonth === 1 ? '' : 's'} left this month
               </div>
             </div>
 
@@ -125,20 +215,13 @@ export const OverviewPage: React.FC = () => {
               <div className="text-lg font-extrabold text-[#34C759] mono-nums">
                 Rs. {safelyLeft.toLocaleString()}
               </div>
-              <div className="text-[11px] text-[#3A5A40]">Daily limit: Rs. 11,302</div>
+              <div className="text-[11px] text-[#3A5A40]">
+                Daily limit: Rs. {dailyLimit.toLocaleString()}
+              </div>
             </div>
           </div>
 
-          <ProgressBar
-            className="mt-5"
-            segments={[
-              { id: 'g', label: 'Groceries', pct: 25.9, color: '#007AFF' },
-              { id: 't', label: 'Transport', pct: 17.2, color: '#5856D6' },
-              { id: 'd', label: 'Food', pct: 11.4, color: '#FF9500' },
-              { id: 'u', label: 'Bills', pct: 6.1, color: '#AF52DE' },
-              { id: 'b', label: 'Saved', pct: 39.4, color: '#34C759', highlight: true },
-            ]}
-          />
+          <ProgressBar className="mt-5" segments={progressSegments} />
         </Card>
 
         {/* BENTO 2 (Top Right Companion): 1-Tap Quick Buy Buttons (Max 6 Items) */}
@@ -210,12 +293,12 @@ export const OverviewPage: React.FC = () => {
               <span className="text-xs uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
                 Grocery Spending
               </span>
-              <Badge tone="green">Saved: Rs. {dashboard.grocerySurplusLkr.toLocaleString()}</Badge>
+              <Badge tone="green">Left: Rs. {dashboard.grocerySurplusLkr.toLocaleString()}</Badge>
             </span>
           }
           headerRight={
             <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
-              8 Visits
+              {groceryStores.totalVisits} {groceryStores.totalVisits === 1 ? 'Visit' : 'Visits'}
             </span>
           }
           footer={
@@ -226,11 +309,15 @@ export const OverviewPage: React.FC = () => {
               onClick={() => {
                 setCoPilotOpen(true);
                 void sendCoPilotMessage(
-                  'Where should I save my extra Rs. 12,500 grocery money?'
+                  dashboard.grocerySurplusLkr > 0
+                    ? `Where should I save my remaining Rs. ${dashboard.grocerySurplusLkr.toLocaleString()} grocery budget?`
+                    : 'How can I optimize my monthly grocery budget?'
                 );
               }}
             >
-              Ask AI: Where should I save my extra Rs. 12,500?
+              {dashboard.groceryTotalLkr > 0
+                ? `Ask AI: Where should I save my remaining Rs. ${dashboard.grocerySurplusLkr.toLocaleString()}?`
+                : 'Ask AI: Help me plan my monthly grocery budget'}
             </Button>
           }
         >
@@ -243,68 +330,79 @@ export const OverviewPage: React.FC = () => {
                 Rs. {dashboard.groceryTotalLkr.toLocaleString()}
               </span>
               <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                under your grocery budget
+                spent on groceries this month
               </span>
             </div>
 
-            <div className="mt-4 space-y-4">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-                    <span className="w-2 h-2 rounded-full bg-[#007AFF]" /> Keells Super (5 visits)
-                  </span>
-                  <span className="font-bold mono-nums" style={{ color: 'var(--text-primary)' }}>
-                    Rs. 41,200 <span className="text-[11px] opacity-60">(63.9%)</span>
-                  </span>
-                </div>
-                <ProgressBar
-                  heightClass="h-2"
-                  showLegend={false}
-                  segments={[{ id: 'keells', label: 'Keells', pct: 63.9, color: '#007AFF' }]}
+            {groceryStores.topStores.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  icon={<ShoppingCart className="w-5 h-5" />}
+                  title="No grocery bills recorded yet"
+                  description="Scan a supermarket receipt or add an expense to see store-by-store breakdowns."
+                  actionLabel="Scan a Bill"
+                  onAction={() => navigate('scanner')}
                 />
-                <div className="text-[11px] mt-1" style={{ color: 'var(--text-tertiary)' }}>
-                  Keells Crescat Boulevard • 8 bills checked
-                </div>
               </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-                    <span className="w-2 h-2 rounded-full bg-[#34C759]" /> Cargills Food City (3 visits)
-                  </span>
-                  <span className="font-bold mono-nums" style={{ color: 'var(--text-primary)' }}>
-                    Rs. 23,300 <span className="text-[11px] opacity-60">(36.1%)</span>
-                  </span>
-                </div>
-                <ProgressBar
-                  heightClass="h-2"
-                  showLegend={false}
-                  segments={[{ id: 'cargills', label: 'Cargills', pct: 36.1, color: '#34C759' }]}
-                />
-                <div className="text-[11px] mt-1" style={{ color: 'var(--text-tertiary)' }}>
-                  Colombo West • Fresh food &amp; daily items
-                </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                {groceryStores.topStores.map((store) => (
+                  <div key={store.merchant}>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: store.color }} />{' '}
+                        {store.merchant} ({store.visits} {store.visits === 1 ? 'visit' : 'visits'})
+                      </span>
+                      <span className="font-bold mono-nums" style={{ color: 'var(--text-primary)' }}>
+                        Rs. {store.total.toLocaleString()}{' '}
+                        <span className="text-[11px] opacity-60">({store.pct}%)</span>
+                      </span>
+                    </div>
+                    <ProgressBar
+                      heightClass="h-2"
+                      showLegend={false}
+                      segments={[{ id: store.merchant, label: store.merchant, pct: store.pct, color: store.color }]}
+                    />
+                    <div className="text-[11px] mt-1 truncate" style={{ color: 'var(--text-tertiary)' }}>
+                      {store.lastNote}
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
         </Card>
       </div>
 
-      {/* Aura Copilot Insight Banner (below primary Monthly Expenses hero) */}
+      {/* Aura Copilot Insight Banner (adapts for fresh vs active accounts) */}
       {bannerVisible && (
         <InfoBanner
           accentStripeColor="#007AFF"
           icon={<Zap className="w-5 h-5" />}
-          eyebrow="Smart Money Tip"
-          badge={<Badge tone="blue">Auto</Badge>}
+          eyebrow={isFreshAccount ? 'Fresh Workspace Ready' : 'Smart Money Tip'}
+          badge={<Badge tone="blue">{isFreshAccount ? 'Get Started' : 'Auto'}</Badge>}
           description={
-            <>
-              You spent 18% more on <strong>Uber &amp; PickMe Food</strong> this week. Moving{' '}
-              <strong className="text-[#007AFF]">{formatRs(15000)}</strong> into your CAL Savings
-              fund can earn <strong className="text-[#34C759]">+1.2% extra interest</strong>.
-            </>
+            isFreshAccount ? (
+              <>
+                Your account starts completely clean with <strong>Rs. 0</strong> recorded. Log your
+                first expense, create up to <strong>6 1-Tap Quick Buy</strong> buttons, or scan a
+                receipt to begin tracking live.
+              </>
+            ) : (
+              <>
+                You have <strong className="text-[#007AFF]">{formatRs(safelyLeft)}</strong> left
+                inside your monthly budget cap. Moving{' '}
+                <strong className="text-[#007AFF]">{formatRs(Math.min(safelyLeft, 15000))}</strong>{' '}
+                into a Money Market Unit Trust can earn{' '}
+                <strong className="text-[#34C759]">+11.2% APY</strong> with next-day liquidity.
+              </>
+            )
           }
-          meta="From your Commercial Bank SMS alerts • Food & Dining"
+          meta={
+            isFreshAccount
+              ? 'All data is private to your account & encrypted at rest'
+              : 'Computed live from your Aura Wealth monthly ledger'
+          }
           onDismiss={() => setBannerVisible(false)}
           actions={
             <Button
@@ -312,13 +410,15 @@ export const OverviewPage: React.FC = () => {
               size="sm"
               rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
               onClick={() =>
-                pushToast(
-                  'Money Moved',
-                  'Moved Rs. 15,000 to your CAL Savings fund (+1.2% extra interest).'
-                )
+                isFreshAccount
+                  ? navigate('monthly-spending')
+                  : pushToast(
+                      'Surplus Sweep Ready',
+                      `Queued ${formatRs(Math.min(safelyLeft, 15000))} recommendation for your savings account.`
+                    )
               }
             >
-              Move Money
+              {isFreshAccount ? 'Set Up Spending' : 'Review Sweep'}
             </Button>
           }
         />
@@ -335,7 +435,9 @@ export const OverviewPage: React.FC = () => {
               >
                 Total Wealth
               </span>
-              <Badge tone="green">+{dashboard.netWorthGrowthPct}% this month</Badge>
+              <Badge tone={dashboard.netWorthGrowthPct > 0 ? 'green' : 'neutral'}>
+                +{dashboard.netWorthGrowthPct}% this month
+              </Badge>
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
               <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -354,11 +456,7 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 text-center text-xs lg:min-w-[340px]">
-            {[
-              { label: 'Shares', pct: '53.2%', val: 'Rs. 6.85M', color: '#34C759' },
-              { label: 'Fixed', pct: '34.9%', val: 'Rs. 4.80M', color: '#007AFF' },
-              { label: 'Other', pct: '11.9%', val: 'Rs. 2.20M', color: '#FF9500' },
-            ].map((tile) => (
+            {pillarTiles.map((tile) => (
               <div
                 key={tile.label}
                 className="px-3 py-2 rounded-xl"
@@ -378,11 +476,10 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           <div className="shrink-0">
-            <Button
-              variant="secondary"
-              onClick={() => navigate('wealth-pillars')}
-            >
-              <span className="text-[#007AFF]">View My Investments →</span>
+            <Button variant="secondary" onClick={() => navigate('wealth-pillars')}>
+              <span className="text-[#007AFF]">
+                {assetPillars.length === 0 ? 'Add First Investment →' : 'View My Investments →'}
+              </span>
             </Button>
           </div>
         </div>

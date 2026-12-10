@@ -1,4 +1,3 @@
-import { ENV } from '../../config/env';
 import type {
   PublicSubscriptionPackageDto,
   SubscriptionEntitlementsDto,
@@ -7,20 +6,19 @@ import { REST_ENDPOINTS } from './endpoints';
 import { httpClient } from './httpClient';
 
 /**
- * Security Boundary:
- * The frontend NEVER calls company-subscription-service directly and NEVER holds X-Product-Api-Key.
- * Every billing call goes exclusively to the Finance Backend (aura-core-api at /api/v1/billing/*)
- * authenticated with the user's own Bearer JWT. aura-core-api communicates server-to-server
- * with company-subscription-service over the private internal network.
+ * Strict Backend-to-Backend (BFF) Security Boundary:
+ * - Frontend NEVER calls company-subscription-service directly and NEVER holds X-Product-Api-Key.
+ * - Frontend NEVER sends externalUserId or subscriber headers; aura-core-api derives
+ *   the subscriber identity exclusively from the user's verified Bearer JWT.
  */
 
 const FALLBACK_ENTITLEMENTS: SubscriptionEntitlementsDto = {
   productSlug: 'aura-wealth',
-  externalUserId: ENV.defaultSubscriberId,
+  externalUserId: 'offline',
   subscriptionId: null,
-  status: 'ACTIVE',
-  planCode: 'PRO_MONTHLY',
-  planName: 'Aura Pro (Offline Fallback)',
+  status: 'FREE',
+  planCode: 'FREE',
+  planName: 'Aura Free (Offline Fallback)',
   inTrial: false,
   trialEndsAt: null,
   daysLeftInTrial: 0,
@@ -30,12 +28,12 @@ const FALLBACK_ENTITLEMENTS: SubscriptionEntitlementsDto = {
   currentPeriodEnd: null,
   bannerMessage: null,
   features: {
-    ai_copilot_queries: { valueType: 'METERED_MONTHLY', allowed: true, limit: -1, used: 0, remaining: null },
-    sms_auto_sync: { valueType: 'BOOLEAN', allowed: true, limit: -1, used: 0, remaining: null },
-    bucket_promo_matcher: { valueType: 'BOOLEAN', allowed: true, limit: -1, used: 0, remaining: null },
-    linked_banks_max: { valueType: 'MAX_COUNT', allowed: true, limit: 25, used: 0, remaining: 25 },
+    ai_copilot_queries: { valueType: 'METERED_MONTHLY', allowed: true, limit: 10, used: 0, remaining: 10 },
+    sms_auto_sync: { valueType: 'BOOLEAN', allowed: false, limit: -1, used: 0, remaining: null },
+    bucket_promo_matcher: { valueType: 'BOOLEAN', allowed: false, limit: -1, used: 0, remaining: null },
+    linked_banks_max: { valueType: 'MAX_COUNT', allowed: true, limit: 2, used: 0, remaining: 2 },
     quick_buy_max_items: { valueType: 'MAX_COUNT', allowed: true, limit: 6, used: 0, remaining: 6 },
-    cloud_backup: { valueType: 'BOOLEAN', allowed: true, limit: -1, used: 0, remaining: null },
+    cloud_backup: { valueType: 'BOOLEAN', allowed: false, limit: -1, used: 0, remaining: null },
   },
 };
 
@@ -46,18 +44,17 @@ export interface SubscriptionApiResult<T> {
 
 export const subscriptionApi = {
   async getEntitlements(
-    devDemoUserId: string
+    bypassCache = false
   ): Promise<SubscriptionApiResult<SubscriptionEntitlementsDto>> {
     try {
-      // In production, aura-core-api derives userId strictly from the verified JWT (ignores any client header)
       const res = await httpClient.get<SubscriptionEntitlementsDto>(
         REST_ENDPOINTS.billingEntitlements,
-        { headers: { 'X-Dev-Subscriber-Id': devDemoUserId } }
+        bypassCache ? { params: { refresh: '1' } } : undefined
       );
       return { data: res.data, live: true };
     } catch {
       return {
-        data: { ...FALLBACK_ENTITLEMENTS, externalUserId: devDemoUserId },
+        data: FALLBACK_ENTITLEMENTS,
         live: false,
       };
     }
@@ -75,9 +72,6 @@ export const subscriptionApi = {
   },
 
   async startCheckout(payload: {
-    externalUserId: string;
-    email: string;
-    displayName?: string;
     packageCode: string;
     channel: 'PAYHERE' | 'STRIPE' | 'APPLE_IAP' | 'GOOGLE_PLAY';
     currency: 'LKR' | 'USD';
@@ -90,34 +84,17 @@ export const subscriptionApi = {
         amountCharged: number;
         currency: string;
       },
-      Omit<typeof payload, 'externalUserId'>
-    >(
-      REST_ENDPOINTS.billingCheckout,
-      {
-        email: payload.email,
-        displayName: payload.displayName,
-        packageCode: payload.packageCode,
-        channel: payload.channel,
-        currency: payload.currency,
-        startTrial: payload.startTrial,
-        couponCode: payload.couponCode,
-      },
-      { headers: { 'X-Dev-Subscriber-Id': payload.externalUserId } }
-    );
+      typeof payload
+    >(REST_ENDPOINTS.billingCheckout, payload);
     return res.data;
   },
 
-  async cancelSubscription(devDemoUserId: string) {
-    const res = await httpClient.post(
-      REST_ENDPOINTS.billingCancel,
-      {},
-      { headers: { 'X-Dev-Subscriber-Id': devDemoUserId } }
-    );
+  async cancelSubscription() {
+    const res = await httpClient.post(REST_ENDPOINTS.billingCancel, {});
     return res.data;
   },
 
   async consumeUsage(
-    devDemoUserId: string,
     featureCode: string,
     amount = 1,
     idempotencyKey?: string
@@ -139,12 +116,7 @@ export const subscriptionApi = {
       }>(
         REST_ENDPOINTS.billingUsageConsume,
         { featureCode, amount },
-        {
-          headers: {
-            'X-Dev-Subscriber-Id': devDemoUserId,
-            ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-          },
-        }
+        idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined
       );
       return { ...res.data, live: true };
     } catch (err) {

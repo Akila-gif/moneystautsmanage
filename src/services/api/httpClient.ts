@@ -2,22 +2,33 @@ import { ENV } from '../../config/env';
 import type { ApiError, ApiResponse, HttpMethod, RequestConfig } from '../../types/api';
 
 type TokenProvider = () => string | null;
+type RefreshHandler = () => Promise<string | null>;
 
 export class HttpClient {
   private baseUrl: string;
   private defaultTimeoutMs: number;
+  // Access token stays strictly in JS memory (never localStorage) for XSS safety;
+  // refresh token lives in an HttpOnly SameSite cookie managed by aura-core-api.
+  private memoryAccessToken: string | null = null;
   private getToken: TokenProvider;
+  private onUnauthorizedRefresh: RefreshHandler | null = null;
 
   constructor(baseUrl = ENV.apiBaseUrl, timeoutMs = ENV.requestTimeoutMs) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.defaultTimeoutMs = timeoutMs;
-    this.getToken = () => {
-      try {
-        return typeof window !== 'undefined' ? localStorage.getItem('aura_auth_token') : null;
-      } catch {
-        return null;
-      }
-    };
+    this.getToken = () => this.memoryAccessToken;
+  }
+
+  public setAccessToken(token: string | null): void {
+    this.memoryAccessToken = token;
+  }
+
+  public getAccessToken(): string | null {
+    return this.memoryAccessToken;
+  }
+
+  public setRefreshHandler(handler: RefreshHandler | null): void {
+    this.onUnauthorizedRefresh = handler;
   }
 
   public setBaseUrl(nextBaseUrl: string): void {
@@ -51,7 +62,8 @@ export class HttpClient {
     method: HttpMethod,
     path: string,
     body?: TBody,
-    config: RequestConfig = {}
+    config: RequestConfig = {},
+    allowRefreshRetry = true
   ): Promise<ApiResponse<TResponse>> {
     const started = performance.now();
     const controller = new AbortController();
@@ -77,9 +89,26 @@ export class HttpClient {
       const res = await fetch(this.buildUrl(path, config.params), {
         method,
         headers,
+        credentials: 'include',
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: config.signal ?? controller.signal,
       });
+
+      // Automatic single refresh retry when access JWT expires
+      if (
+        res.status === 401 &&
+        allowRefreshRetry &&
+        !config.skipAuth &&
+        this.onUnauthorizedRefresh &&
+        !path.includes('/auth/refresh') &&
+        !path.includes('/auth/login')
+      ) {
+        const refreshedToken = await this.onUnauthorizedRefresh();
+        if (refreshedToken) {
+          this.setAccessToken(refreshedToken);
+          return this.request<TResponse, TBody>(method, path, body, config, false);
+        }
+      }
 
       const latencyMs = Math.round(performance.now() - started);
       const contentType = res.headers.get('content-type') || '';
@@ -88,7 +117,10 @@ export class HttpClient {
       if (!res.ok) {
         const err: ApiError = {
           status: res.status,
-          code: (typeof payload === 'object' && payload && 'code' in payload ? String(payload.code) : `HTTP_${res.status}`),
+          code:
+            typeof payload === 'object' && payload && 'code' in payload
+              ? String(payload.code)
+              : `HTTP_${res.status}`,
           message:
             typeof payload === 'object' && payload && 'message' in payload
               ? String(payload.message)

@@ -1,4 +1,13 @@
 export const REST_ENDPOINTS = {
+  // Authentication & Security Audit
+  authLogin: '/v1/auth/login',
+  authRegister: '/v1/auth/register',
+  authRefresh: '/v1/auth/refresh',
+  authLogout: '/v1/auth/logout',
+  authMe: '/v1/auth/me',
+  authAuditLogs: '/v1/auth/audit-logs',
+
+  // Core Finance & Wealth Ledger
   dashboard: '/v1/dashboard/summary',
   envelopes: '/v1/envelopes',
   updateEnvelope: (id: string) => `/v1/envelopes/${id}`,
@@ -15,9 +24,13 @@ export const REST_ENDPOINTS = {
   surplusRules: '/v1/surplus-rules',
   quickPresets: '/v1/quick-presets',
   quickPresetById: (id: string) => `/v1/quick-presets/${id}`,
+  copilotMessages: '/v1/copilot/messages',
   copilotChat: '/v1/copilot/chat',
+  aiForecast: '/v1/ai/forecast',
+  aiBucketMatches: '/v1/ai/bucket-matches',
   notificationsBridge: '/api/notifications',
   settings: '/v1/settings',
+
   // Strictly Finance Backend (aura-core-api) BFF routes — frontend NEVER calls subscription-service directly
   billingPackages: '/v1/billing/packages',
   billingEntitlements: '/v1/billing/entitlements',

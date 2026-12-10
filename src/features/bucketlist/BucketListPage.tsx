@@ -1,14 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
   Coins,
+  Crown,
   Plus,
+  RefreshCw,
   Sparkles,
+  Tag,
   Target,
   Trash2,
 } from 'lucide-react';
 import { useAuraApp } from '../../context/AuraAppContext';
+import { aiApi, type AiBucketMatchesResponseDto } from '../../services/api/aiApi';
 import {
   Badge,
   Button,
@@ -44,8 +48,26 @@ export const BucketListPage: React.FC = () => {
     deleteSinkingFund,
     setCoPilotOpen,
     sendCoPilotMessage,
+    openSettingsTab,
     pushToast,
   } = useAuraApp();
+
+  const [aiMatches, setAiMatches] = useState<AiBucketMatchesResponseDto | null>(null);
+  const [loadingMatches, setLoadingMatches] = useState(false);
+
+  const loadBucketMatches = async () => {
+    setLoadingMatches(true);
+    try {
+      const res = await aiApi.getBucketMatches();
+      setAiMatches(res);
+    } finally {
+      setLoadingMatches(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadBucketMatches();
+  }, [sinkingFunds.length]);
 
   const [filter, setFilter] = useState<BucketFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -215,6 +237,112 @@ export const BucketListPage: React.FC = () => {
           badgeText={totals.completed > 0 ? 'Achieved' : 'In Progress'}
         />
       </div>
+
+      {/* Dual-Source AI Bucket List <-> Promotion Matcher (Container #2 + Control Center Entitlement) */}
+      <Card
+        title={
+          <span className="inline-flex items-center gap-2 flex-wrap">
+            <Sparkles className="w-4 h-4 text-[#AF52DE]" />
+            <span>AI Promotion Matches for Your Bucket List</span>
+            {aiMatches && !aiMatches.lockedByPlan && (
+              <Badge tone={aiMatches.aiEngineLive ? 'green' : 'neutral'} dot>
+                {aiMatches.matches.length} Matched ({aiMatches.private_promos_scanned} Private SMS +{' '}
+                {aiMatches.general_deals_scanned} General Deals)
+              </Badge>
+            )}
+          </span>
+        }
+        subtitle="Dual-source TF-IDF AI matching across your private bank SMS offers and Sri Lanka general deals DB"
+        headerRight={
+          <Button
+            variant="secondary"
+            size="xs"
+            loading={loadingMatches}
+            leftIcon={<RefreshCw className="w-3 h-3" />}
+            onClick={() => void loadBucketMatches()}
+          >
+            Rescan Deals
+          </Button>
+        }
+      >
+        {aiMatches?.lockedByPlan ? (
+          <div
+            className="p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            style={{
+              backgroundColor: 'var(--bg-muted)',
+              borderColor: 'var(--border-hairline)',
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#EBF5FF] text-[#007AFF] flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                  AI Bucket List Deal Matcher is an Aura Pro Feature
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Upgrade your {aiMatches.planName ?? 'Aura Free'} plan to automatically match your Bucket List goals against private bank SMS offers &amp; live Sri Lanka card deals.
+                </div>
+              </div>
+            </div>
+            <Button variant="primary" size="xs" onClick={() => openSettingsTab('subscription')}>
+              Upgrade Plan
+            </Button>
+          </div>
+        ) : aiMatches && aiMatches.matches.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {aiMatches.matches.slice(0, 4).map((m) => (
+              <div
+                key={`${m.goal_id}-${m.promo_id}`}
+                className="p-3.5 rounded-xl border space-y-2"
+                style={{
+                  backgroundColor: 'var(--bg-muted)',
+                  borderColor: 'var(--border-hairline)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Tag className="w-3.5 h-3.5 text-[#007AFF] shrink-0" />
+                    <span className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {m.goal_name}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone={m.source_type === 'PRIVATE_SMS' ? 'purple' : 'blue'}>
+                      {m.source_type === 'PRIVATE_SMS' ? 'Private SMS' : 'General DB'}
+                    </Badge>
+                    <Badge tone="green">{m.match_score}% Match</Badge>
+                  </div>
+                </div>
+                <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {m.merchant_name} — <span className="text-[#34C759]">{m.discount_badge}</span>
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {m.reason}
+                </div>
+                <div
+                  className="pt-2 border-t flex items-center justify-between gap-2 text-[11px]"
+                  style={{ borderColor: 'var(--border-hairline)' }}
+                >
+                  <span style={{ color: 'var(--text-tertiary)' }}>
+                    {m.promo_code ? `Code: ${m.promo_code}` : m.eligible_method}
+                  </span>
+                  <span className="font-bold text-[#34C759] mono-nums">
+                    Save ~Rs. {Math.round(m.estimated_savings_lkr).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-xs py-2" style={{ color: 'var(--text-secondary)' }}>
+            {sinkingFunds.length === 0
+              ? 'Add a Bucket List goal (e.g. MacBook, Tokyo Trip, Home Solar) and our AI Matcher will automatically scan your private SMS offers and general bank deals.'
+              : 'No active promotion matches found for your current Bucket List items yet.'}
+          </div>
+        )}
+      </Card>
 
       {/* Filters & Search */}
       <Card className="space-y-4">

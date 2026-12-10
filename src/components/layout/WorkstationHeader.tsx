@@ -8,6 +8,7 @@ import {
   MessageSquare,
   ArrowLeft,
   Crown,
+  LogOut,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuraApp } from '../../context/AuraAppContext';
@@ -46,6 +47,7 @@ export const WorkstationHeader: React.FC = () => {
     userSettings,
     dashboard,
     apiSourceMode,
+    logout,
   } = useAuraApp();
 
   const userInitials = userSettings.fullName
@@ -250,6 +252,21 @@ export const WorkstationHeader: React.FC = () => {
               {userSettings.roleTitle}
             </div>
           </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="p-2 rounded-xl border hover:opacity-80 apple-press"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--text-secondary)',
+          }}
+          title="Sign Out / Switch Account"
+          aria-label="Sign Out"
+        >
+          <LogOut className="w-4 h-4" />
         </button>
       </div>
     </header>

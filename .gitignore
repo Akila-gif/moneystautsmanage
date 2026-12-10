@@ -11,6 +11,13 @@ release/
 .env.local
 .env.*.local
 
+# Backend local databases & Python AI/ML virtual environment
+*.db
+*.db-journal
+.venv/
+__pycache__/
+.pytest_cache/
+
 # Mobile native build outputs
 android/
 ios/

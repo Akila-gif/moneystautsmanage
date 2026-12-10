@@ -65,7 +65,10 @@ async function withRestFallback<T>(
   try {
     return await restCall();
   } catch (err) {
-    if (!ENV.useMockFallback) throw err;
+    const status = (err as { status?: number })?.status;
+    if (!ENV.useMockFallback || (typeof status === 'number' && status >= 400 && status < 500)) {
+      throw err;
+    }
     return {
       data: fallbackProvider(),
       meta: {
@@ -423,6 +426,13 @@ export const financeApi = {
         writeLocal(STORAGE_KEYS.rules, next);
         return toggled ?? list[0];
       }
+    );
+  },
+
+  getCoPilotMessages(): Promise<ApiResponse<CoPilotMessageDto[]>> {
+    return withRestFallback(
+      () => httpClient.get<CoPilotMessageDto[]>(REST_ENDPOINTS.copilotMessages),
+      () => []
     );
   },
 

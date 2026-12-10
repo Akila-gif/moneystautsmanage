@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { ENV } from '../config/env';
 import { getAccentToken } from '../config/themeTokens';
 import { financeApi } from '../services/api/financeApi';
+import { authApi, type AuthUserDto } from '../services/api/authApi';
 import { subscriptionApi } from '../services/api/subscriptionApi';
 import { httpClient } from '../services/api/httpClient';
 import {
@@ -53,6 +54,11 @@ interface AppearancePreview {
 }
 
 interface AuraAppContextValue {
+  authUser: AuthUserDto | null;
+  authReady: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (fullName: string, email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
   theme: ThemeAppearance;
   toggleTheme: () => void;
   setAppearancePreview: (preview: AppearancePreview | null) => void;
@@ -143,6 +149,8 @@ interface AuraAppContextValue {
 const AuraAppContext = createContext<AuraAppContextValue | null>(null);
 
 export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [authUser, setAuthUser] = useState<AuthUserDto | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -158,7 +166,10 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [coPilotOpen, setCoPilotOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsTabId>('profile');
-  const [activeSubscriberId, setActiveSubscriberId] = useState<string>(ENV.defaultSubscriberId);
+  const activeSubscriberId = authUser?.externalUserId ?? ENV.defaultSubscriberId;
+  const setActiveSubscriberId = useCallback((_id: string) => {
+    // Subscriber identity is strictly derived from the authenticated user's JWT
+  }, []);
   const [subscriptionEntitlements, setSubscriptionEntitlements] =
     useState<SubscriptionEntitlementsDto | null>(null);
   const [subscriptionPackages, setSubscriptionPackages] = useState<PublicSubscriptionPackageDto[]>([]);
@@ -196,7 +207,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const refreshAllFromRest = useCallback(async () => {
-    const [d, env, sms, pil, inc, sf, prom, presets, sr, prefs] = await Promise.all([
+    const [d, env, sms, pil, inc, sf, prom, presets, sr, prefs, cpMsgs] = await Promise.all([
       financeApi.getDashboardSummary(),
       financeApi.getEnvelopes(),
       financeApi.getSmsQueue(),
@@ -207,6 +218,7 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
       financeApi.getQuickPresets(),
       financeApi.getSurplusRules(),
       financeApi.getUserSettings(),
+      financeApi.getCoPilotMessages(),
     ]);
     setDashboard(d.data);
     setEnvelopes(env.data);
@@ -218,12 +230,48 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setQuickPresets(presets.data);
     setSurplusRules(sr.data);
     setUserSettings(prefs.data);
+    if (cpMsgs.meta.source === 'rest-api') {
+      setCoPilotMessages(cpMsgs.data);
+    } else if (cpMsgs.data.length > 0) {
+      setCoPilotMessages(cpMsgs.data);
+    }
     setApiSourceMode(d.meta.source);
   }, []);
 
+  // Register automatic HttpOnly refresh handler and restore session on initial boot
   useEffect(() => {
+    httpClient.setRefreshHandler(async () => {
+      const session = await authApi.refresh();
+      if (session) {
+        setAuthUser(session.user);
+        return session.accessToken;
+      }
+      setAuthUser(null);
+      return null;
+    });
+
+    let mounted = true;
+    (async () => {
+      try {
+        const session = await authApi.refresh();
+        if (mounted && session) {
+          setAuthUser(session.user);
+        }
+      } finally {
+        if (mounted) setAuthReady(true);
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      httpClient.setRefreshHandler(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
     void refreshAllFromRest();
-  }, [refreshAllFromRest]);
+  }, [authUser, refreshAllFromRest]);
 
   // macOS standard Preferences shortcut: Cmd+, / Ctrl+,
   useEffect(() => {
@@ -370,6 +418,14 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const confirmSmsItem = async (id: string) => {
     const res = await financeApi.confirmSmsItem(id);
     setSmsQueue((prev) => prev.map((it) => (it.id === id ? res.data : it)));
+    if (res.meta.source === 'rest-api') {
+      const [d, env] = await Promise.all([
+        financeApi.getDashboardSummary(),
+        financeApi.getEnvelopes(),
+      ]);
+      setDashboard(d.data);
+      setEnvelopes(env.data);
+    }
     pushToast('Payment Confirmed', `${res.data.merchant} has been saved.`);
   };
 
@@ -400,6 +456,14 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const commitScannedBill = async (payload: ScannedBillPayloadDto) => {
     const res = await financeApi.commitScannedBill(payload);
     setSmsQueue((prev) => [res.data, ...prev]);
+    if (res.meta.source === 'rest-api') {
+      const [d, env] = await Promise.all([
+        financeApi.getDashboardSummary(),
+        financeApi.getEnvelopes(),
+      ]);
+      setDashboard(d.data);
+      setEnvelopes(env.data);
+    }
     setActiveRoute('overview');
     pushToast(
       'Bill Saved',
@@ -455,18 +519,27 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const res = await financeApi.addSmsQueueItem(item);
     setSmsQueue((prev) => [res.data, ...prev]);
 
-    // Update matching category envelope & dashboard monthly total live
-    const matchedEnv = envelopes.find((e) => e.categoryKey === payload.categoryKey);
-    if (matchedEnv) {
-      const updatedEnv = await financeApi.updateEnvelope(matchedEnv.id, {
-        spentLkr: matchedEnv.spentLkr + payload.amountLkr,
-      });
-      setEnvelopes((prev) => prev.map((e) => (e.id === matchedEnv.id ? updatedEnv.data : e)));
+    if (res.meta.source === 'rest-api') {
+      // Core API already incremented the matching envelope atomically inside Prisma $transaction
+      const [d, env] = await Promise.all([
+        financeApi.getDashboardSummary(),
+        financeApi.getEnvelopes(),
+      ]);
+      setDashboard(d.data);
+      setEnvelopes(env.data);
+    } else {
+      const matchedEnv = envelopes.find((e) => e.categoryKey === payload.categoryKey);
+      if (matchedEnv) {
+        const updatedEnv = await financeApi.updateEnvelope(matchedEnv.id, {
+          spentLkr: matchedEnv.spentLkr + payload.amountLkr,
+        });
+        setEnvelopes((prev) => prev.map((e) => (e.id === matchedEnv.id ? updatedEnv.data : e)));
+      }
+      setDashboard((prev) => ({
+        ...prev,
+        monthlyOutflowLkr: prev.monthlyOutflowLkr + payload.amountLkr,
+      }));
     }
-    setDashboard((prev) => ({
-      ...prev,
-      monthlyOutflowLkr: prev.monthlyOutflowLkr + payload.amountLkr,
-    }));
 
     pushToast(
       'Expense Added',
@@ -599,22 +672,74 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const refreshSubscription = useCallback(
-    async (subscriberId?: string) => {
-      const targetId = subscriberId ?? activeSubscriberId;
+    async (_subscriberId?: string) => {
+      if (!authUser) return;
       const [entRes, pkgRes] = await Promise.all([
-        subscriptionApi.getEntitlements(targetId),
+        subscriptionApi.getEntitlements(true),
         subscriptionApi.getPublicPackages(),
       ]);
       setSubscriptionEntitlements(entRes.data);
       setSubscriptionPackages(pkgRes.data);
       setSubscriptionLiveConnected(entRes.live || pkgRes.live);
     },
-    [activeSubscriberId]
+    [authUser]
   );
 
   useEffect(() => {
-    void refreshSubscription(activeSubscriberId);
-  }, [activeSubscriberId, refreshSubscription]);
+    if (!authUser) {
+      setSubscriptionEntitlements(null);
+      setSubscriptionLiveConnected(false);
+      return;
+    }
+    void refreshSubscription();
+  }, [authUser, refreshSubscription]);
+
+  const login = async (email: string, password: string) => {
+    const session = await authApi.login({ email, password });
+    setAuthUser(session.user);
+    setActiveRoute('overview');
+    setWorkspace('personal');
+    setRouteHistory([]);
+    pushToast('Signed In', `Welcome back, ${session.user.fullName}.`);
+  };
+
+  const register = async (fullName: string, email: string, password: string) => {
+    const session = await authApi.register({ fullName, email, password });
+    setAuthUser(session.user);
+    setActiveRoute('overview');
+    setWorkspace('personal');
+    setRouteHistory([]);
+    pushToast('Account Created', `Welcome to Aura Wealth, ${session.user.fullName}!`);
+  };
+
+  const logout = async () => {
+    await authApi.logout();
+    setAuthUser(null);
+    setSettingsDialogOpen(false);
+    setCoPilotOpen(false);
+    setSubscriptionEntitlements(null);
+    setDashboard({
+      monthlyOutflowLkr: 0,
+      monthlyCapLkr: 120000,
+      netWorthLkr: 0,
+      netWorthGrowthPct: 0,
+      monthlyCapitalGainLkr: 0,
+      groceryTotalLkr: 0,
+      grocerySurplusLkr: 0,
+      monthlyIncomeLkr: 0,
+      smsLatencyMs: 0,
+    });
+    setEnvelopes([]);
+    setSmsQueue([]);
+    setAssetPillars([]);
+    setIncomeStreams([]);
+    setSinkingFunds([]);
+    setPromotions([]);
+    setQuickPresets([]);
+    setSurplusRules([]);
+    setCoPilotMessages([]);
+    pushToast('Signed Out', 'You have been signed out safely.', 'info');
+  };
 
   const checkoutSubscription = async (params: {
     packageCode: string;
@@ -623,13 +748,8 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
     startTrial: boolean;
     couponCode?: string;
   }) => {
-    const res = await subscriptionApi.startCheckout({
-      externalUserId: activeSubscriberId,
-      email: userSettings.email,
-      displayName: userSettings.fullName,
-      ...params,
-    });
-    await refreshSubscription(activeSubscriberId);
+    const res = await subscriptionApi.startCheckout(params);
+    await refreshSubscription();
     pushToast(
       params.startTrial ? 'Free Trial Started' : 'Subscription Activated',
       `${params.packageCode} is now ${res.subscription.status}${
@@ -641,8 +761,8 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const cancelActiveSubscription = async () => {
-    await subscriptionApi.cancelSubscription(activeSubscriberId);
-    await refreshSubscription(activeSubscriberId);
+    await subscriptionApi.cancelSubscription();
+    await refreshSubscription();
     pushToast(
       'Subscription Canceled',
       'Your plan will remain active until the end of the current billing period.',
@@ -651,22 +771,6 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const sendCoPilotMessage = async (text: string) => {
-    const quota = await subscriptionApi.consumeUsage(
-      activeSubscriberId,
-      'ai_copilot_queries',
-      1,
-      `cp-${Date.now()}`
-    );
-    if (!quota.allowed && quota.quotaExceeded) {
-      pushToast(
-        'AI Monthly Quota Reached',
-        quota.message ?? 'Upgrade to Aura Pro for unlimited AI CoPilot chats.',
-        'error'
-      );
-      openSettingsTab('subscription');
-      return;
-    }
-
     const userMsg: CoPilotMessageDto = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -674,16 +778,35 @@ export const AuraAppProvider: React.FC<{ children: React.ReactNode }> = ({ child
       timestamp: 'Just now',
     };
     setCoPilotMessages((prev) => [...prev, userMsg]);
-    const res = await financeApi.sendCoPilotPrompt(text);
-    setCoPilotMessages((prev) => [...prev, res.data]);
-    if (quota.live) {
-      void refreshSubscription(activeSubscriberId);
+    try {
+      // aura-core-api enforces metered ai_copilot_queries quota atomically inside /api/v1/copilot/chat
+      const res = await financeApi.sendCoPilotPrompt(text);
+      setCoPilotMessages((prev) => [...prev, res.data]);
+      void refreshSubscription();
+    } catch (err) {
+      const e = err as { status?: number; code?: string; message?: string };
+      setCoPilotMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
+      if (e.status === 402 || e.code === 'QUOTA_EXCEEDED') {
+        pushToast(
+          'AI Monthly Quota Reached',
+          e.message ?? 'Upgrade to Aura Pro for unlimited AI Helper chats.',
+          'error'
+        );
+        openSettingsTab('subscription');
+        return;
+      }
+      pushToast('AI Helper Unavailable', e.message ?? 'Could not reach AI Helper right now.', 'error');
     }
   };
 
   return (
     <AuraAppContext.Provider
       value={{
+        authUser,
+        authReady,
+        login,
+        register,
+        logout,
         theme,
         toggleTheme,
         setAppearancePreview,
